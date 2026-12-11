@@ -83,6 +83,47 @@ jobs:
       - run: alembic upgrade head
       - run: python -m pytest -q tests_pg
 
+  render-image:
+    # Builds the single-service image Render deploys and boots it the way Render does: a postgres:// URL, the
+    # database owner role, a platform-generated secret, files stored in the database.
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: bidguard
+          POSTGRES_USER: bidguard
+          POSTGRES_PASSWORD: bidguard_dev
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U bidguard" --health-interval 5s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t bidguard .
+      - name: Boot the image
+        run: |
+          docker run -d --name app --network host -e PORT=8080 \
+            -e DATABASE_URL=postgres://bidguard:bidguard_dev@localhost:5432/bidguard \
+            -e BIDGUARD_ENV=demo -e BIDGUARD_STORAGE=db -e BIDGUARD_FIELD_KEY=ci-platform-secret-$RANDOM \
+            bidguard
+          for i in $(seq 1 60); do curl -sf localhost:8080/health && break; sleep 2; done
+          docker logs app | tail -20
+      - name: Web app, API login and an evaluated bid
+        run: |
+          curl -sf localhost:8080/ | grep -q '<div id="root">'
+          curl -sf localhost:8080/tenders | grep -q '<div id="root">'
+          TOKEN=$(curl -sf localhost:8080/api/auth/login -H 'Content-Type: application/json' \
+            -d '{"email":"bidder@shakti.local","password":"Bidder#BidGuard2026"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["accessToken"])')
+          TENDER=$(curl -sf localhost:8080/api/tenders -H "Authorization: Bearer $TOKEN" | python3 -c 'import sys,json;print(json.load(sys.stdin)["items"][0]["id"])')
+          BID=$(curl -sf -X POST localhost:8080/api/tenders/$TENDER/simulate -H "Authorization: Bearer $TOKEN" | python3 -c 'import sys,json;print(json.load(sys.stdin)["id"])')
+          curl -sf localhost:8080/api/bids/$BID/documents -H "Authorization: Bearer $TOKEN" -F "file=@samples/bid_compliant.pdf;type=application/pdf" > /dev/null
+          curl -sf -X POST localhost:8080/api/bids/$BID/submit -H "Authorization: Bearer $TOKEN" > /dev/null
+          sleep 5
+          curl -sf localhost:8080/api/bids/$BID/report -H "Authorization: Bearer $TOKEN" \
+            | python3 -c 'import sys,json;r=json.load(sys.stdin);s={e["state"] for e in r["evaluations"]};print(s);assert s=={"VERIFIED"}'
+      - if: failure()
+        run: docker logs app
+
   supply-chain:
     runs-on: ubuntu-latest
     permissions:

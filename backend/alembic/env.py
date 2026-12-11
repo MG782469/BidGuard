@@ -6,10 +6,11 @@ import os
 from alembic import context
 from sqlalchemy import create_engine
 
+from app.config import normalise_db_url
 from app.db import Base
 import app.models  # noqa: F401  (registers the tables)
 
-url = os.environ.get("MIGRATION_DATABASE_URL") or os.environ["DATABASE_URL"]
+url = normalise_db_url(os.environ.get("MIGRATION_DATABASE_URL") or os.environ["DATABASE_URL"])
 
 
 def run() -> None:

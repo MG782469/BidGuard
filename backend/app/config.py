@@ -14,14 +14,23 @@ def _list(name: str, default: str) -> list[str]:
     return [s.strip() for s in os.getenv(name, default).split(",") if s.strip()]
 
 
+def normalise_db_url(url: str) -> str:
+    """Hosts such as Render and Heroku hand out postgres:// URLs; SQLAlchemy needs the psycopg driver named."""
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
+
+
 @dataclass
 class Settings:
     env: str = field(default_factory=lambda: os.getenv("BIDGUARD_ENV", "development"))
-    database_url: str = field(default_factory=lambda: os.getenv("DATABASE_URL", "sqlite:///./bidguard.db"))
+    database_url: str = field(default_factory=lambda: normalise_db_url(os.getenv("DATABASE_URL", "sqlite:///./bidguard.db")))
     redis_url: str | None = field(default_factory=lambda: os.getenv("REDIS_URL") or None)
     data_dir: Path = field(default_factory=lambda: Path(os.getenv("BIDGUARD_DATA_DIR", "./data")))
 
-    # Object storage: "local" (data_dir/objects) or "s3" (MinIO / S3). Files are encrypted app-side either way.
+    # Object storage: "local" (data_dir/objects), "s3" (MinIO / S3) or "db" (a PostgreSQL table, for hosts without a
+    # persistent disk such as Render's free tier). Files are encrypted app-side in every case.
     storage: str = field(default_factory=lambda: os.getenv("BIDGUARD_STORAGE", "local"))
     s3_endpoint: str = field(default_factory=lambda: os.getenv("S3_ENDPOINT", "minio:9000"))
     s3_access_key: str = field(default_factory=lambda: os.getenv("S3_ACCESS_KEY", ""))
@@ -30,7 +39,11 @@ class Settings:
     s3_secure: bool = field(default_factory=lambda: _bool("S3_SECURE", False))
 
     # Identity. The API is its own OIDC issuer in development; set OIDC_ISSUER to trust an external provider too.
-    public_url: str = field(default_factory=lambda: os.getenv("BIDGUARD_PUBLIC_URL", "http://localhost:8080"))
+    public_url: str = field(default_factory=lambda: os.getenv("BIDGUARD_PUBLIC_URL") or os.getenv("RENDER_EXTERNAL_URL")
+                            or "http://localhost:8080")
+    # Built React app to serve from the API (single-service deployments). Unset: the API serves only the API.
+    web_dir: Path | None = field(default_factory=lambda: Path(os.environ["BIDGUARD_WEB_DIR"])
+                                 if os.getenv("BIDGUARD_WEB_DIR") else None)
     jwt_audience: str = field(default_factory=lambda: os.getenv("JWT_AUDIENCE", "bidguard-api"))
     access_token_minutes: int = field(default_factory=lambda: int(os.getenv("ACCESS_TOKEN_MINUTES", "15")))
     refresh_token_days: int = field(default_factory=lambda: int(os.getenv("REFRESH_TOKEN_DAYS", "7")))

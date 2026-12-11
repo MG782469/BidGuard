@@ -80,3 +80,23 @@ def health() -> dict:
     return {"status": "ok", "llm": gateway.enabled(), "llmModel": settings.llm_model or None,
             "ocr": tesseract_available(), "queue": settings.queue_enabled,
             "database": "postgresql" if settings.is_postgres else "sqlite"}
+
+
+# Single-service deployments (e.g. Render): serve the built React app from the API, with client-side routing.
+# Registered last, so every API, docs and OIDC route above takes precedence.
+if settings.web_dir and (settings.web_dir / "index.html").exists():
+    from fastapi import HTTPException
+    from fastapi.responses import FileResponse
+    from fastapi.staticfiles import StaticFiles
+
+    _web = settings.web_dir.resolve()
+    app.mount("/assets", StaticFiles(directory=_web / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str):
+        if path.startswith(("api/", ".well-known/")):
+            raise HTTPException(404, "Not Found")
+        candidate = (_web / path).resolve()
+        if path and candidate.is_file() and candidate.is_relative_to(_web):
+            return FileResponse(candidate)
+        return FileResponse(_web / "index.html", headers={"Cache-Control": "no-cache"})

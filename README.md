@@ -73,6 +73,17 @@ npm ci
 npm run dev                                              # http://localhost:5173
 ```
 
+### Deploy on Render (public demo)
+
+[render.yaml](render.yaml) is a Render blueprint: one free web service built from the root [Dockerfile](Dockerfile)
+(the API also serves the React app, so there is one URL) and one free PostgreSQL database. In the Render
+dashboard: **New → Blueprint**, pick this repository, **Apply**. Migrations run on every start.
+
+Free-tier notes: the service sleeps after 15 minutes idle and the first request then takes about a minute; the
+free database expires after 30 days; after a restart, users log in again. Uploaded files are stored encrypted in
+PostgreSQL because free services have no persistent disk. The CI job `render-image` builds and boots this exact
+image against PostgreSQL on every push.
+
 ### Demo accounts
 
 Seeded on first start in development (`SEED_DEMO=true`, never in production). The passwords are the defaults

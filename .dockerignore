@@ -1,0 +1,13 @@
+.git
+**/node_modules
+**/dist
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/*.db
+backend/data
+backend/tests
+backend/tests_pg
+bench
+samples
+scripts
