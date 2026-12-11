@@ -159,7 +159,7 @@ def test_tampered_and_foreign_tokens_are_rejected(client, shakti):
     head, body, sig = token.split(".")
     assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {head}.{body}.{sig[:-4]}AAAA"}).status_code == 401
     import jwt
-    forged = jwt.encode({"sub": "x", "role": "Admin", "iss": "http://evil"}, "secret", algorithm="HS256")
+    forged = jwt.encode({"sub": "x", "role": "Admin", "iss": "http://evil"}, "attacker-chosen-hmac-key-0123456789abcdef", algorithm="HS256")
     assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {forged}"}).status_code == 401
     assert client.get("/.well-known/jwks.json").json()["keys"][0]["kty"] == "RSA"
 

@@ -12,9 +12,10 @@ x-app-env: &app-env
   S3_ACCESS_KEY: bidguard
   S3_SECRET_KEY: bidguard_dev_secret
   BIDGUARD_DATA_DIR: /data
-  # Development-only secrets. Production: inject from a secret store.
-  BIDGUARD_FIELD_KEY: 3zE1WH_4HB8pYJW3FooGXwZ66gnEXW1j_T1pMf8kdTY=
-  BIDGUARD_HASH_KEY: dev-only-hash-key-change-me
+  # Keys: in development the field-encryption key and token signing key are generated once into the shared `keys`
+  # volume by the migrate service. In production set BIDGUARD_FIELD_KEY and BIDGUARD_HASH_KEY from a secret store.
+  BIDGUARD_FIELD_KEY: ${BIDGUARD_FIELD_KEY:-}
+  BIDGUARD_HASH_KEY: ${BIDGUARD_HASH_KEY:-}
   BIDGUARD_PUBLIC_URL: http://localhost:8080
   CORS_ORIGINS: http://localhost:3000,http://localhost:5173
   # Optional LLM: set both (ANTHROPIC_API_KEY or an `ant auth login` profile, and e.g. claude-opus-5-5).
@@ -66,10 +67,12 @@ services:
 
   migrate:
     build: ./backend
-    command: ["alembic", "upgrade", "head"]
+    # Generates the development keys once (before the API and workers start, so they all share them), then migrates.
+    command: ["sh", "-c", "python -c 'from app.security import crypto, tokens; crypto._fernet(); tokens._private_key()' && alembic upgrade head"]
     environment:
       <<: *app-env
       MIGRATION_DATABASE_URL: postgresql+psycopg://bidguard:bidguard_dev@postgres:5432/bidguard
+    volumes: [keys:/data]
     networks: [internal]
     depends_on:
       postgres: {condition: service_healthy}

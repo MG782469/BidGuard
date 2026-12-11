@@ -137,7 +137,7 @@ scenario rather than from the engine.
 | Wrong definitive verdicts (unsafe) | 0, and 0 false passes |
 | Disagreements that went to manual review instead | 16 (mostly "supplying since 2019"-style experience the offline heuristics cannot read) |
 | Field extraction | 383/399 (96.0%) |
-| Engine time per packet | p50 ≈ 230 ms, p95 ≈ 330 ms (laptop, sequential, SQLite) |
+| Engine time per packet | p50 ≈ 190 ms, p95 ≈ 320 ms (laptop, sequential, SQLite) |
 | Poisoned documents flagged / clean documents wrongly flagged | 8/8 and 0/100 |
 | Cross-bidder leaks (API reads and copilot answers) | 0/240 and 0/59 |
 

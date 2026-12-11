@@ -1,7 +1,7 @@
-fastapi==0.115.12
+fastapi==0.167.0
 uvicorn[standard]==0.34.2
-python-multipart==0.0.20
-pydantic==2.11.4
+python-multipart==0.0.34
+pydantic==2.14.4
 SQLAlchemy==2.0.41
 alembic==1.16.1
 psycopg[binary]==3.2.9
@@ -9,9 +9,9 @@ pgvector==0.4.1
 celery[redis]==5.5.3
 redis==5.2.1
 minio==7.2.15
-PyJWT[crypto]==2.10.1
-cryptography==45.0.3
+PyJWT[crypto]==2.15.1
+cryptography==51.0.1
 pymupdf==1.25.5
 pytesseract==0.3.13
-pillow==11.2.1
+pillow==13.0.0
 anthropic>=1.9.0,<2

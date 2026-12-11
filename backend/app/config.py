@@ -40,7 +40,7 @@ class Settings:
 
     # Secrets for field-level encryption (Fernet key) and identifier hashing. Generated for development if unset.
     field_key: str | None = field(default_factory=lambda: os.getenv("BIDGUARD_FIELD_KEY") or None)
-    hash_key: str = field(default_factory=lambda: os.getenv("BIDGUARD_HASH_KEY", "dev-only-hash-key"))
+    hash_key: str = field(default_factory=lambda: os.getenv("BIDGUARD_HASH_KEY") or "dev-only-hash-key")
 
     # LLM gateway. Without a model name the deterministic heuristics are used, so everything works offline.
     llm_model: str = field(default_factory=lambda: os.getenv("BIDGUARD_LLM_MODEL", ""))
