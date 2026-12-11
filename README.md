@@ -75,6 +75,8 @@ npm run dev                                              # http://localhost:5173
 
 ### Deploy on Render (public demo)
 
+**Live demo:** https://bidguard-r5s8.onrender.com (free tier: the first visit after 15 idle minutes takes about a minute to wake). Demo accounts are listed below.
+
 [render.yaml](render.yaml) is a Render blueprint: one free web service built from the root [Dockerfile](Dockerfile)
 (the API also serves the React app, so there is one URL) and one free PostgreSQL database. In the Render
 dashboard: **New → Blueprint**, pick this repository, **Apply**. Migrations run on every start.
