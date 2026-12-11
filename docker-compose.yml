@@ -1,0 +1,134 @@
+name: bidguard
+
+# Full stack: React web (nginx) -> FastAPI -> Celery workers on Redis queues -> PostgreSQL + pgvector, MinIO.
+#   docker compose up -d --build      then open http://localhost:3000
+
+x-app-env: &app-env
+  BIDGUARD_ENV: development
+  DATABASE_URL: postgresql+psycopg://bidguard_app:bidguard_app_dev@postgres:5432/bidguard
+  REDIS_URL: redis://redis:6379/0
+  BIDGUARD_STORAGE: s3
+  S3_ENDPOINT: minio:9000
+  S3_ACCESS_KEY: bidguard
+  S3_SECRET_KEY: bidguard_dev_secret
+  BIDGUARD_DATA_DIR: /data
+  # Development-only secrets. Production: inject from a secret store.
+  BIDGUARD_FIELD_KEY: 3zE1WH_4HB8pYJW3FooGXwZ66gnEXW1j_T1pMf8kdTY=
+  BIDGUARD_HASH_KEY: dev-only-hash-key-change-me
+  BIDGUARD_PUBLIC_URL: http://localhost:8080
+  CORS_ORIGINS: http://localhost:3000,http://localhost:5173
+  # Optional LLM: set both (ANTHROPIC_API_KEY or an `ant auth login` profile, and e.g. claude-opus-5-5).
+  # Without them every AI step uses the deterministic heuristics and the system works offline.
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  BIDGUARD_LLM_MODEL: ${BIDGUARD_LLM_MODEL:-}
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: bidguard
+      POSTGRES_USER: bidguard
+      POSTGRES_PASSWORD: bidguard_dev
+    ports: ["5433:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/postgres-init.sql:/docker-entrypoint-initdb.d/01-roles.sql:ro
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bidguard -d bidguard"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: bidguard
+      MINIO_ROOT_PASSWORD: bidguard_dev_secret
+    ports: ["9001:9001"]
+    volumes: [miniodata:/data]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build: ./backend
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      <<: *app-env
+      MIGRATION_DATABASE_URL: postgresql+psycopg://bidguard:bidguard_dev@postgres:5432/bidguard
+    networks: [internal]
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  api:
+    build: ./backend
+    environment: *app-env
+    ports: ["8080:8080"]
+    volumes: [keys:/data]
+    networks: [internal, public]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+      minio: {condition: service_healthy}
+
+  # OCR / parsing worker: handles untrusted files, so it sits only on the internal network (no internet egress).
+  worker-ocr:
+    build: ./backend
+    command: ["celery", "-A", "app.workers.celery_app", "worker", "-Q", "ocr", "--concurrency", "2", "-l", "info"]
+    environment: *app-env
+    volumes: [keys:/data]
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 1g
+    networks: [internal]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  # LLM worker: the only service that may reach the model provider.
+  worker-llm:
+    build: ./backend
+    command: ["celery", "-A", "app.workers.celery_app", "worker", "-Q", "llm", "--concurrency", "2", "-l", "info"]
+    environment: *app-env
+    volumes: [keys:/data]
+    networks: [internal, public]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  worker-verify:
+    build: ./backend
+    command: ["celery", "-A", "app.workers.celery_app", "worker", "-Q", "verify", "--concurrency", "4", "-l", "info"]
+    environment: *app-env
+    volumes: [keys:/data]
+    networks: [internal]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  web:
+    build: ./frontend
+    ports: ["3000:80"]
+    networks: [public]
+    depends_on: [api]
+
+networks:
+  internal:
+    internal: true  # no route to the internet
+  public: {}
+
+volumes:
+  pgdata:
+  miniodata:
+  keys:

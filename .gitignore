@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.env
+node_modules/
+dist/
+*.tsbuildinfo
+.superpowers/
+.claude/settings.local.json
+
+# Local runtime state: SQLite DB, generated dev keys (JWT signing key, field key) and encrypted object store
+*.db
+data/
+backend/data/
+bench/out/
