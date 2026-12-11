@@ -43,5 +43,45 @@ def name_similarity(a: str, b: str) -> float:
     return round(max(ratio, jaccard), 3)
 
 
+_GST_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+# State and UT codes in use (01-38) plus 97 (Other Territory), as issued by the GST Network.
+_GST_STATES = {f"{n:02d}" for n in range(1, 39)} | {"97"}
+# Fourth character of a PAN: the holder's type (P person, C company, H HUF, F firm, A AOP, T trust, B BOI,
+# L local authority, J artificial juridical person, G government).
+PAN_HOLDER_TYPES = set("PCHFATBLJG")
+
+
+def gstin_check_digit(first14: str) -> str:
+    """The GSTN check character: a mod-36 Luhn variant over the first 14 characters."""
+    total = 0
+    for i, ch in enumerate(first14):
+        product = _GST_CHARS.index(ch) * (2 if i % 2 else 1)
+        total += product // 36 + product % 36
+    return _GST_CHARS[(36 - total % 36) % 36]
+
+
+def gstin_problem(gstin: str) -> str | None:
+    """Why a GSTIN cannot be genuine, checked offline before any registry call; None when it could be."""
+    g = (gstin or "").strip().upper()
+    if not GSTIN.match(g):
+        return "Identifier format is invalid"
+    if g[:2] not in _GST_STATES:
+        return f"State code {g[:2]} does not exist"
+    if g[5] not in PAN_HOLDER_TYPES:
+        return f"PAN inside the GSTIN has an invalid holder type '{g[5]}'"
+    if gstin_check_digit(g[:14]) != g[14]:
+        return "Check digit is wrong: this is not a valid GSTIN (often a typo or an altered certificate)"
+    return None
+
+
+def pan_problem(pan: str) -> str | None:
+    p = (pan or "").strip().upper()
+    if not PAN.match(p):
+        return "PAN format is invalid"
+    if p[3] not in PAN_HOLDER_TYPES:
+        return f"PAN holder type '{p[3]}' does not exist"
+    return None
+
+
 def pan_of_gstin(gstin: str) -> str | None:
     return gstin[2:12] if GSTIN.match(gstin or "") else None

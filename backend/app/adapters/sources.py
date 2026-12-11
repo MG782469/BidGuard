@@ -48,16 +48,24 @@ _ACTIVE_SINCE = lambda d: [{"status": "Active", "from": d}]  # noqa: E731
 
 MOCK_RECORDS: dict[str, dict[str, tuple[str, list[dict[str, str]]]]] = {
     "GST": {
-        "27AAECS1234K1Z5": ("Shakti Enterprises Pvt Ltd", _ACTIVE_SINCE("2019-04-01")),
+        "27AAECS1234K1ZD": ("Shakti Enterprises Pvt Ltd", _ACTIVE_SINCE("2019-04-01")),
         # The deck's example: the certificate is genuine, but the registration was cancelled before the due date.
-        "29AABCN5678P1Z2": ("Navachar Technologies Pvt Ltd",
+        "29AABCN5678P1ZJ": ("Navachar Technologies Pvt Ltd",
                             [{"status": "Active", "from": "2020-07-01"}, {"status": "Cancelled", "from": "2026-12-01"}]),
         # Suspended only after the due date: it was Active on the date that matters.
-        "24AAKCV4321M1Z8": ("Vardhan Infra Private Limited",
+        "24AAKCV4321M1Z4": ("Vardhan Infra Private Limited",
                             [{"status": "Active", "from": "2020-02-10"}, {"status": "Suspended", "from": "2027-01-10"}]),
-        "29AABCZ9999Z1Z9": ("Zenith Supplies Pvt Ltd",
+        "29AABCZ9999Z1Z7": ("Zenith Supplies Pvt Ltd",
                             [{"status": "Active", "from": "2018-06-01"}, {"status": "Cancelled", "from": "2025-03-31"}]),
-        "07AAACR5555K1ZQ": ("Rathore Trading Company", _ACTIVE_SINCE("2017-09-01")),
+        "07AAACR5555K1Z4": ("Rathore Trading Company", _ACTIVE_SINCE("2017-09-01")),
+        # Bidders on the closed demo tender GEM/2026/B/0874 (seeded so the officer dashboard has history).
+        "33AAFCK2468L1ZB": ("Kaveri Systems Private Limited", _ACTIVE_SINCE("2016-08-01")),
+        "09AAGCI1357Q1ZZ": ("Indus Networks Pvt Ltd", _ACTIVE_SINCE("2018-01-12")),
+        "19AAHCP8642R1ZE": ("Prakash Electronics Pvt Ltd", _ACTIVE_SINCE("2019-10-03")),
+        "10AALCB1122G1ZG": ("Bihar Computer House Pvt Ltd", _ACTIVE_SINCE("2015-05-20")),
+        "08AAJFM7531T1ZE": ("Meghdoot Traders",
+                            [{"status": "Active", "from": "2017-07-01"}, {"status": "Cancelled", "from": "2026-09-30"}]),
+        "32AAKCS9753W1Z4": ("Saraswati Office Solutions Pvt Ltd", _ACTIVE_SINCE("2020-11-16")),
     },
     "MCA": {
         "U72900MH2019PTC123456": ("Shakti Enterprises Private Limited", _ACTIVE_SINCE("2019-02-11")),

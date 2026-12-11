@@ -122,6 +122,14 @@ class RegisterBody(Body):
     pan: str = Field(pattern=r"^[A-Za-z]{5}\d{4}[A-Za-z]$")
     category: Category
 
+    @field_validator("pan")
+    @classmethod
+    def _real_pan(cls, v: str) -> str:
+        from app.domain.matching import pan_problem
+        if problem := pan_problem(v):
+            raise ValueError(problem)
+        return v.upper()
+
 
 class CreateUserBody(Body):
     email: str = Field(max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -179,6 +187,14 @@ class OrganizationBody(Body):
     @classmethod
     def _blank_is_none(cls, v):
         return v.strip().upper() or None if isinstance(v, str) else v
+
+    @field_validator("gstin")
+    @classmethod
+    def _real_gstin(cls, v: str | None) -> str | None:
+        from app.domain.matching import gstin_problem
+        if v and (problem := gstin_problem(v)):
+            raise ValueError(problem)
+        return v
 
 
 class CredentialBody(Body):

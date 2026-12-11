@@ -21,7 +21,7 @@ from app.ai.heuristic_rules import extract_rules as heuristic_rules
 from app.config import settings
 from app.domain import rules as engine
 from app.domain import scoring
-from app.domain.matching import FORMATS, name_similarity, pan_of_gstin
+from app.domain.matching import FORMATS, gstin_problem, name_similarity, pan_of_gstin
 from app.domain.states import (BidStatus, RequirementState, Role, RuleStatus, SourceCheckStatus, TenderStatus, Tier,
                                check_bid_transition, check_requirement_transition, check_tender_transition)
 from app.models import (Bid, Chunk, Document, ExtractedField, Notification, Organization, RequirementResult, Rule,
@@ -232,9 +232,12 @@ def verify_bid(db: Session, bid_id: str) -> None:
                 continue
             check = SourceCheck(bid_id=bid.id, org_id=bid.org_id, source=source, identifier=identifier,
                                 as_of_date=tender.bid_end_date)
-            if not FORMATS[source.upper()].match(identifier):
+            offline_problem = (gstin_problem(identifier) if source.upper() == "GST"
+                               else None if FORMATS[source.upper()].match(identifier) else "Identifier format is invalid")
+            if offline_problem:
+                # Caught offline, before any registry call: a malformed or mistyped identifier is never "verified".
                 check.status = SourceCheckStatus.NOT_FOUND
-                check.record = {"reason": "Identifier format is invalid"}
+                check.record = {"reason": offline_problem}
             else:
                 found, record, from_cache = _lookup(db, source, identifier, tender.freshness_days)
                 check.from_cache = from_cache
@@ -335,7 +338,7 @@ def build_facts(db: Session, bid: Bid, tender: Tender, org: Organization) -> eng
                 "kind": "registry", "source": c.source, "identifier": c.identifier, "status": c.status,
                 "registeredName": c.registered_name, "nameScore": c.name_score, "statusOnDate": c.status_as_of,
                 "asOfDate": c.as_of_date.isoformat(), "checkedAt": c.checked_at.isoformat(),
-                "fromCache": c.from_cache, "tier": Tier.T1})
+                "fromCache": c.from_cache, "reason": (c.record or {}).get("reason"), "tier": Tier.T1})
 
     variables = {"bidEndDate": tender.bid_end_date.isoformat(), "estimatedValue": str(tender.estimated_value),
                  "emdAmount": str(tender.emd_amount)}

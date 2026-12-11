@@ -83,7 +83,7 @@ def make_pdf(pages: list[str]) -> bytes:
 
 SHAKTI_COMPLIANT = [
     """Form GST REG-06 - Registration Certificate
-GSTIN: 27AAECS1234K1Z5
+GSTIN: 27AAECS1234K1ZD
 Legal Name: Shakti Enterprises Pvt Ltd
 Udyam Registration Number: UDYAM-MH-26-0012345""",
     """Certificate from Chartered Accountant - Annual Turnover
@@ -99,7 +99,7 @@ Manufacturer's Authorization Form (OEM authorisation) from Dell India enclosed."
 
 NAVACHAR_CANCELLED_GST = [
     """Form GST REG-06 - Registration Certificate
-GSTIN: 29AABCN5678P1Z2
+GSTIN: 29AABCN5678P1ZJ
 Legal Name: Navachar Technologies Pvt Ltd
 Udyam Registration Number: UDYAM-KA-03-0098765""",
     SHAKTI_COMPLIANT[1],

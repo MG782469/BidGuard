@@ -62,7 +62,7 @@ def test_cancelled_gst_before_due_date_is_non_compliant(client, officer, navacha
 
 
 def test_document_contradicting_profile_is_discrepancy(client, officer, shakti):
-    pages = [SHAKTI_COMPLIANT[0].replace("27AAECS1234K1Z5", "07AAACR5555K1ZQ"), *SHAKTI_COMPLIANT[1:]]
+    pages = [SHAKTI_COMPLIANT[0].replace("27AAECS1234K1ZD", "07AAACR5555K1Z4"), *SHAKTI_COMPLIANT[1:]]
     report = submit_bid(client, shakti, demo_tender_id(client, officer), pages)
     assert states(report)["ELG-GST"] == "DISCREPANCY"
 
@@ -118,3 +118,33 @@ def test_copilot_answers_from_scoped_evidence(client, officer, shakti):
     body = r.json()
     assert body["engine"] == "retrieval" and body["citations"]
     assert any("80 Lakh" in c["text"] for c in body["citations"])
+
+
+def test_altered_gstin_is_caught_offline_as_discrepancy(client, officer, shakti):
+    """A certificate whose GSTIN fails the check digit never reaches the registry and never passes."""
+    import fitz
+
+    from tests.conftest import demo_tender_id
+    doc = fitz.open()
+    doc.new_page().insert_textbox(fitz.Rect(56, 56, 540, 790), "Form GST REG-06\nGSTIN: 27AAECS1234K1Z5\n"
+                                  "Legal Name: Shakti Enterprises Pvt Ltd", fontsize=11)
+    data = doc.tobytes()
+    tender = demo_tender_id(client, officer)
+    bid = client.post(f"/api/tenders/{tender}/simulate", headers=shakti).json()
+    client.post(f"/api/bids/{bid['id']}/documents", headers=shakti, files={"file": ("gst.pdf", data, "application/pdf")})
+    client.post(f"/api/bids/{bid['id']}/submit", headers=shakti)
+    report = client.get(f"/api/bids/{bid['id']}/report", headers=shakti).json()
+    gst = next(e for e in report["evaluations"] if e["ruleCode"] == "ELG-GST")
+    assert gst["state"] == "DISCREPANCY"
+    check = next(v for v in report["verifications"] if v["source"] == "GST")
+    assert check["status"] == "NotFound"
+
+
+def test_registration_rejects_impossible_pan_and_gstin(client, shakti):
+    r = client.post("/api/auth/register", json={"email": "x@y.in", "password": "Long#Password1", "fullName": "X Y",
+                                                "organizationName": "X Pvt Ltd", "pan": "ABCDE1234F",
+                                                "category": "MSE"})
+    assert r.status_code == 422
+    r = client.put("/api/organizations/me", headers=shakti, json={"legalName": "Shakti Enterprises Pvt Ltd",
+                                                                  "gstin": "27AAECS1234K1Z5", "category": "MSE"})
+    assert r.status_code == 422

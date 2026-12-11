@@ -1,6 +1,7 @@
 # Demo video script (target 4:30, hard limit 5:00)
 
-Setup before recording: `docker compose up -d --build` (or the local setup in the README), a fresh database, two
+Setup before recording: the live demo (https://bidguard-r5s8.onrender.com, open it a minute early so it wakes),
+or `docker compose up -d --build` / the local setup in the README. Use a fresh database if you can, two
 browser windows (officer and bidder), and `samples/` open in a file explorer. Turn on the LLM only if you want to
 show it; the offline path gives the same verdicts.
 
@@ -14,7 +15,7 @@ show it; the offline path gives the same verdicts.
 | 2:50–3:25 | Admin: Dashboard → **Simulate outage** on GST → Vardhan submits `bid_vardhan.pdf` | GST requirement goes to **Manual review** with "official source unavailable": no fresh record in the cache. "An outage never becomes a pass." Restore the source and run a pre-flight: now **Verified**, because the suspension starts 10 Jan 2027, after the due date. (A bidder checked within the tender's freshness window is served from the timestamped cache instead; the report shows a cache icon.) |
 | 3:25–3:50 | Bidder uploads `oem_letter_injection.pdf` with a bid | Document gets **Injection flagged**; the OEM requirement goes to manual review; the suggestion is not Compliant. "Uploaded documents are untrusted, including to the AI." |
 | 3:50–4:15 | Officer: copilot → "Why is this bid not compliant?" → Override one requirement with a reason → Record decision | The copilot answers with citations from this bid only. The override keeps the engine's result beside it. |
-| 4:15–4:30 | Audit log → **Verify chain** | "Every step is in a hash-chained log. Edit one row and verification shows exactly where." Close on the README benchmark table: 0 unsafe verdicts, 0 cross-bidder leaks. |
+| 4:15–4:30 | Audit log → **Verify chain**, then the officer dashboard | "Every step is in a hash-chained log. Edit one row and verification shows exactly where." Show the closed tender's five bids (one per outcome). Close on the README benchmark tables: 0 unsafe verdicts on our set **and** on the held-out layouts, 0 cross-bidder leaks. |
 
 Tips: keep the mouse slow, zoom the browser to 110–125%, cut waiting time in editing, and keep the recording under
 5:00 including the title.

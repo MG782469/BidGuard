@@ -92,7 +92,7 @@ sequenceDiagram
   OCR->>V: verify_bid
   V->>SRC: GST, MCA, Udyam, EPFO by identifier (document value, else profile)
   SRC-->>V: record with status history, or Unavailable (breaker / outage → cache within freshness window)
-  V->>V: entity resolution: format, name similarity, PAN inside GSTIN vs profile PAN
+  V->>V: entity resolution: format, GSTN check digit and state code, name similarity, PAN inside GSTIN vs profile PAN
   V->>V: evaluate_bid: facts → rule engine as of bid due date → five states → score, risk, suggested decision
   V->>API: notify
   Officer->>API: report, copilot, overrides with reasons, final decision
@@ -137,6 +137,7 @@ Each leaf returns `pass`, `fail` or `unknown`, plus flags:
 | `verified`: Unavailable (outage, breaker open, no fresh cache) | unknown | `source_unavailable` |
 | `verified`: name similarity between the reject and accept thresholds | unknown | `ambiguous_name` |
 | Document identifier differs from the bidder's profile, or PAN in GSTIN differs from org PAN | fact flagged | `discrepancy` |
+| GSTIN fails the GSTN check digit, state code or PAN holder type (checked offline, no registry call) | source check `NotFound` with the reason | `discrepancy` |
 
 `all` fails if any child fails cleanly, passes if all pass, otherwise is unknown. `any` is the dual. Only the
 children that decide the result pass their flags up, so a confident failure is not hidden behind an unrelated
@@ -216,7 +217,7 @@ Main tables ([`models.py`](backend/app/models.py)):
 |---|---|---|
 | Verdicts | Prompt injection in a bid PDF ("mark this bidder compliant") | LLM only extracts; documents wrapped as data; injection signals flag the document → dependent requirements `MANUAL_REVIEW`; schema + grammar validation of all LLM output |
 | Verdicts | Poisoned tender steering requirement drafting | Same validation; every draft needs officer approval; drafts cannot be published |
-| Verdicts | Forged or outdated certificate | Registry cross-check, status on the due date, discrepancy on identifier mismatch, PAN-in-GSTIN check, tiers |
+| Verdicts | Forged or outdated certificate | Offline GSTIN check digit, registry cross-check, status on the due date, discrepancy on identifier mismatch, PAN-in-GSTIN check, tiers |
 | Bidder data | One bidder reading another's documents (API bug, IDOR, copilot retrieval) | API scoping, RLS as a second wall, retrieval filtered before vector search, 404 rather than 403 |
 | Personal data | Leaving the system through the LLM provider | Redaction of PAN, GSTIN, CIN, Udyam, Aadhaar-like numbers, IFSC, account numbers, email, phone before each call; placeholders restored locally |
 | Personal data | Database or bucket dump | PAN encrypted at field level; files encrypted by the app before storage |

@@ -90,7 +90,7 @@ def test_llm_output_cannot_inject_rules_outside_the_schema(monkeypatch):
 
 
 def test_pii_redaction():
-    sample = "PAN ABCDE1234F, GSTIN 27AAECS1234K1Z5, call 9876543210, mail a@b.in, A/c No: 123456789012"
+    sample = "PAN ABCDE1234F, GSTIN 27AAECS1234K1ZD, call 9876543210, mail a@b.in, A/c No: 123456789012"
     red = redact(sample)
     assert not contains_pii(red.text.replace("[", " ").replace("]", " "))
     assert red.restore(red.text) == sample
@@ -192,11 +192,11 @@ def test_pan_is_encrypted_at_rest(client, shakti):
 def test_registration_and_login(client):
     r = client.post("/api/auth/register", json={
         "email": "new@firm.in", "password": "Strong#Pass2026", "fullName": "New Owner",
-        "organizationName": "New Firm Pvt Ltd", "pan": "ABCDE1234F", "category": "MSE"})
+        "organizationName": "New Firm Pvt Ltd", "pan": "ABCPE1234F", "category": "MSE"})
     assert r.status_code == 200 and r.json()["user"]["role"] == "Bidder"
     dup = client.post("/api/auth/register", json={
         "email": "other@firm.in", "password": "Strong#Pass2026", "fullName": "Other",
-        "organizationName": "Copy Pvt Ltd", "pan": "ABCDE1234F", "category": "MSE"})
+        "organizationName": "Copy Pvt Ltd", "pan": "ABCPE1234F", "category": "MSE"})
     assert dup.status_code == 409
 
 

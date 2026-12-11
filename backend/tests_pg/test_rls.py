@@ -98,7 +98,7 @@ def test_full_flow_and_pgvector_copilot_through_the_api():
     from app.main import app
 
     doc = fitz.open()
-    for t in ["GSTIN: 27AAECS1234K1Z5\nLegal Name: Shakti Enterprises Pvt Ltd\nUdyam Registration Number: "
+    for t in ["GSTIN: 27AAECS1234K1ZD\nLegal Name: Shakti Enterprises Pvt Ltd\nUdyam Registration Number: "
               "UDYAM-MH-26-0012345",
               "FY 2021-22 Rs. 45 Lakh\nFY 2022-23 Rs. 55 Lakh\nFY 2023-24 Rs. 80 Lakh\n"
               "The bidder has 7 years of experience in supply of IT hardware.",

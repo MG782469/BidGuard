@@ -26,7 +26,7 @@ Eligibility Criteria:
 
 BID_COMPLIANT = [
     """Form GST REG-06 - Registration Certificate
-GSTIN: 27AAECS1234K1Z5
+GSTIN: 27AAECS1234K1ZD
 Legal Name: Shakti Enterprises Pvt Ltd
 Udyam Registration Number: UDYAM-MH-26-0012345""",
     """Certificate from Chartered Accountant - Annual Turnover
@@ -42,7 +42,7 @@ Manufacturer's Authorization Form (OEM authorisation) from Dell India enclosed."
 
 BID_NONCOMPLIANT = [
     """Form GST REG-06 - Registration Certificate
-GSTIN: 27AAECS1234K1Z5
+GSTIN: 27AAECS1234K1ZD
 Legal Name: Shakti Enterprises Pvt Ltd""",
     """Certificate from Chartered Accountant - Annual Turnover
 FY 2021-22   Rs. 20 Lakh
@@ -59,7 +59,7 @@ Valid Until: 30/06/2025""",
 # matches, yet the registration was cancelled on 1 Dec 2026, two weeks before the bid due date.
 BID_NAVACHAR_CANCELLED_GST = [
     """Form GST REG-06 - Registration Certificate
-GSTIN: 29AABCN5678P1Z2
+GSTIN: 29AABCN5678P1ZJ
 Legal Name: Navachar Technologies Pvt Ltd
 Udyam Registration Number: UDYAM-KA-03-0098765""",
     BID_COMPLIANT[1],
@@ -69,7 +69,7 @@ Udyam Registration Number: UDYAM-KA-03-0098765""",
 # Vardhan (large firm, no Udyam): pays EMD. GST is suspended from 10 Jan 2027, after the due date, so verified.
 BID_VARDHAN = [
     """Form GST REG-06 - Registration Certificate
-GSTIN: 24AAKCV4321M1Z8
+GSTIN: 24AAKCV4321M1Z4
 Legal Name: Vardhan Infra Private Limited""",
     BID_COMPLIANT[1],
     BID_COMPLIANT[2] + "\nEMD of Rs 2,40,000 paid vide UTR SBIN0026112233.",

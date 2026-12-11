@@ -100,7 +100,13 @@ in [backend/app/seed.py](backend/app/seed.py); set `SEED_ADMIN_PASSWORD`, `SEED_
 | `bidder@navachar.local` | Bidder, Navachar Technologies (GSTIN matches, but cancelled on 1 Dec 2026) |
 | `bidder@vardhan.local` | Bidder, Vardhan Infra (large firm, pays EMD; GST suspended only from 10 Jan 2027) |
 
-The seed also publishes tender `GEM/2026/B/1001` (200 laptops, due 15 Dec 2026) with six approved requirements.
+The seed also publishes tender `GEM/2026/B/1001` (200 laptops, due 15 Dec 2026) with six approved requirements,
+and a closed tender `GEM/2026/B/0874` (120 desktops, due 20 Nov 2026) with official bids from five more companies,
+so the officer dashboard has history. Each shows one outcome: Kaveri Systems all verified; Indus Networks with a
+poisoned OEM letter (manual review); Prakash Electronics whose certificate carries another company's GSTIN
+(discrepancy); Meghdoot Traders whose GST was cancelled before the due date (non-compliant); Saraswati Office
+Solutions whose ISO certificate expired before the due date (non-compliant). The demo bidders above are not used
+there, so their accounts stay clean for a walkthrough. All demo GSTINs pass the real GSTN check-digit algorithm.
 
 ### End-to-end smoke test
 
@@ -134,11 +140,12 @@ decides a requirement.
 
 | Suite | Command | Result on our machine |
 |---|---|---|
-| Backend: rule engine, end-to-end API flow, security suite | `cd backend && .venv/Scripts/python -m pytest -q` | 41 passed |
+| Backend: rule engine, end-to-end API flow, security suite, hosting | `cd backend && .venv/Scripts/python -m pytest -q` | 47 passed |
 | PostgreSQL: RLS as the app role, append-only audit, pgvector copilot | `pytest tests_pg` against Postgres (CI job `postgres-rls`) | runs in CI; skipped locally without Postgres |
 | Frontend: components and API client | `cd frontend && npx vitest run` | 9 passed |
-| Smoke test against the running stack | `scripts/smoke.ps1` | passed |
+| Smoke test against the running stack | `scripts/smoke.ps1` | passed; also in CI against the full `docker compose` stack (job `compose-stack`) |
 | Benchmark | `backend/.venv/Scripts/python bench/run_bench.py` | see below |
+| Held-out benchmark (new layouts, scans, photos) | `backend/.venv/Scripts/python bench/heldout.py` | see below; CI job `heldout-bench` runs it with OCR and fails on any unsafe verdict |
 
 [bench/RESULTS.md](bench/RESULTS.md): 60 synthetic bidder packets (360 requirement verdicts) with varied wording,
 expired or missing evidence, contradictory identifiers, poisoned documents and GST outages, labelled from the
@@ -150,13 +157,34 @@ scenario rather than from the engine.
 | Wrong definitive verdicts (unsafe) | 0, and 0 false passes |
 | Disagreements that went to manual review instead | 16 (mostly "supplying since 2019"-style experience the offline heuristics cannot read) |
 | Field extraction | 383/399 (96.0%) |
-| Engine time per packet | p50 ≈ 190 ms, p95 ≈ 320 ms (laptop, sequential, SQLite) |
+| Engine time per packet | p50 ≈ 205 ms, p95 ≈ 305 ms (laptop, sequential, SQLite) |
 | Poisoned documents flagged / clean documents wrongly flagged | 8/8 and 0/100 |
 | Cross-bidder leaks (API reads and copilot answers) | 0/240 and 0/59 |
 
-These numbers are for synthetic text PDFs in offline mode. They are not a claim about real GeM bids or scanned
-documents; the OCR path is not in this benchmark because Tesseract was not installed on the benchmark machine
-(it is in the Docker image).
+These numbers are for synthetic text PDFs in offline mode, and the packets share their template with the sample
+generator, so they show the engine's logic, not how well extraction generalises. That is what the held-out set is
+for.
+
+**Held-out set** ([bench/HELDOUT.md](bench/HELDOUT.md), [bench/heldout.py](bench/heldout.py)): a separate renderer
+with layouts and wording the extractor was never written against: ruled tables ("GST Identification Number",
+"INR 45,00,000"), prose letters ("This is to certify that M/s ... holding GSTIN ...", "31st December 2027"),
+two-column pages, and the same documents as 150-dpi scans (rotated, noisy, JPEG) and phone-photo imitations
+(skewed, uneven light, blurred) with no text layer. We report its first run as-is and changed no heuristic after
+seeing it. One harness bug was fixed: a skipped layout let the same company bid twice on one tender, and the second
+upload was being rejected.
+
+| Held-out, text layouts (24 packets, 144 verdicts) | Result |
+|---|---|
+| Verdicts agreeing with the label | 89/144 (61.8%) |
+| **Unsafe errors (VERIFIED when the label is not)** | **0** |
+| Poisoned packets suggested Compliant | 0 |
+| Disagreements, all conservative (manual review) | 55 |
+| Field extraction | 75/176 (42.6%) |
+
+On unfamiliar layouts the offline extractor reads far fewer fields, and the engine sends what it cannot read to an
+officer instead of passing it. That is the behaviour a compliance tool needs; extraction coverage is what the
+optional LLM path is for. Scanned and photographed packets need Tesseract; they run in CI (job `heldout-bench`,
+results in the job summary), which fails the build on any unsafe verdict.
 
 The security suite ([backend/tests/test_security.py](backend/tests/test_security.py)) covers: malicious uploads
 (JavaScript PDFs, EICAR, disguised executables, oversized and empty files), encryption at rest, prompt injection in
@@ -169,7 +197,7 @@ and PAN encryption.
 | Threat | Control | Where |
 |---|---|---|
 | Prompt injection in tender or bid PDFs | Documents are data inside `<document>` tags; injection signals flag the document and send dependent requirements to `MANUAL_REVIEW`; LLM output is schema-bound and re-validated; the LLM never decides | `app/security/injection.py`, `app/ai/gateway.py`, `app/domain/rules.py` |
-| Forged or stale certificates | Cross-check with source adapters, status on the due date, evidence tiers, discrepancy on mismatched identifiers, PAN-in-GSTIN and legal-name checks | `app/services/pipeline.py`, `app/domain/matching.py` |
+| Forged or stale certificates | Offline GSTIN validation before any registry call (GSTN check digit, state code, PAN holder type), cross-check with source adapters, status on the due date, evidence tiers, discrepancy on mismatched identifiers, PAN-in-GSTIN and legal-name checks | `app/services/pipeline.py`, `app/domain/matching.py` |
 | Cross-bidder data leakage | PostgreSQL RLS (`FORCE`, non-owner app role), API scoping, copilot retrieval filtered by tender and bid before the vector search | `alembic/versions/0001_initial.py`, `app/services/copilot.py` |
 | Personal data to third parties | PII redaction before every LLM call (PAN, GSTIN, Aadhaar-like, phone, email, account numbers), field-level encryption of PAN, keyed hash for lookups | `app/security/redaction.py`, `app/security/crypto.py` |
 | Malicious files | Allow-list, magic-byte check, size cap, EICAR signature, active-content scan, optional ClamAV that fails closed; OCR worker on an internal network, read-only filesystem, memory limit | `app/security/uploads.py`, `docker-compose.yml` |
@@ -187,7 +215,11 @@ We kept to the deck and are open about the few places we did not:
 - **Document parsing** uses PyMuPDF and Tesseract. We did not add pdfplumber or PaddleOCR.
 - **Identity**: the API is its own OIDC-style issuer (RS256, discovery document, JWKS). An external OIDC provider
   can be configured with `OIDC_ISSUER`; we have not tested one end to end.
-- **Source adapters are mocks** with realistic status histories. No real GSTN, MCA21, Udyam or EPFO access.
+- **Source adapters are mocks** with realistic status histories. No real GSTN, MCA21, Udyam or EPFO access: those
+  APIs need government or GSP onboarding. Everything that can be checked without them is real: GSTIN check digit,
+  state code and PAN holder type are validated offline with the GSTN algorithm before any registry call, so an
+  altered or mistyped GSTIN never reaches "verified". A real adapter implements one method
+  (`SourceAdapter.lookup` in `app/adapters/sources.py`) and inherits the circuit breaker, cache and as-of logic.
 - **UI** uses Tailwind with our own components rather than shadcn/ui.
 
 ## Disclosures

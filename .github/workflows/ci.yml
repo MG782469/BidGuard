@@ -23,7 +23,7 @@ jobs:
           cache-dependency-path: backend/requirements*.txt
       - run: pip install -r requirements-dev.txt pip-audit pyflakes
       - name: Lint
-        run: python -m pyflakes app tests ../bench/run_bench.py
+        run: python -m pyflakes app tests ../bench/run_bench.py ../bench/heldout.py
       - name: Tests (rule engine, end-to-end flow, security suite)
         run: python -m pytest -q
       - name: Benchmark
@@ -123,6 +123,51 @@ jobs:
             | python3 -c 'import sys,json;r=json.load(sys.stdin);s={e["state"] for e in r["evaluations"]};print(s);assert s=={"VERIFIED"}'
       - if: failure()
         run: docker logs app
+
+  heldout-bench:
+    # Layouts the extractor was never written against, including scanned and photographed pages (OCR).
+    # Fails the build if any requirement is VERIFIED when its label says otherwise.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng
+      - run: pip install -r backend/requirements-dev.txt
+      - run: python bench/heldout.py > heldout.log 2>&1 || (tail -50 heldout.log; exit 1)
+      - name: Results
+        run: |
+          cat bench/HELDOUT.md >> "$GITHUB_STEP_SUMMARY"
+          cat bench/HELDOUT.md
+          python -c "import json;r=json.load(open('bench/out/heldout.json'));assert r['ocr'],'OCR missing';assert r['unsafe_false_pass']==0 and r['poisoned_passed']==0,r"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: heldout-results
+          path: |
+            bench/HELDOUT.md
+            bench/out/heldout.json
+
+  compose-stack:
+    # The full multi-container stack from docker-compose.yml (Postgres, Redis, MinIO, API, three Celery workers,
+    # nginx web), then the end-to-end smoke script through the web container's proxy.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build
+      - name: Wait for the stack
+        run: |
+          for i in $(seq 1 90); do curl -sf localhost:3000/health && break; sleep 2; done
+          docker compose ps
+          curl -sf localhost:3000/health
+      - name: End-to-end smoke (officer, bidders, decision, audit chain)
+        shell: pwsh
+        run: ./scripts/smoke.ps1 -BaseUrl http://localhost:3000
+      - if: failure()
+        run: docker compose logs --tail 80
 
   supply-chain:
     runs-on: ubuntu-latest

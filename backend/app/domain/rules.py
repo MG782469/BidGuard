@@ -204,8 +204,10 @@ def _leaf(node: dict, facts: FactSet, as_of: date, policy: Policy) -> Result:
                 return Result("unknown", flags | {"source_unavailable"},
                               f"{key}: {name} source unavailable and no fresh cached record", evidence, tiers)
             case SourceCheckStatus.NOT_FOUND:
+                reason = source.evidence.get("reason")
                 return Result("fail", flags | {"discrepancy"},
-                              f"{key} {source.identifier} not found at {name}", evidence, tiers)
+                              f"{key} {source.identifier}: {reason}" if reason
+                              else f"{key} {source.identifier} not found at {name}", evidence, tiers)
             case SourceCheckStatus.CONFLICT:
                 return Result("fail", flags | {"discrepancy"},
                               f"{key} {source.identifier}: record at {name} belongs to "

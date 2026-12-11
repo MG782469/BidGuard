@@ -62,15 +62,15 @@ V, NC, D, MR = "VERIFIED", "NON_COMPLIANT", "DISCREPANCY", "MANUAL_REVIEW"
 #   Shakti active; Navachar cancelled 1 Dec 2026 (before the due date); Vardhan suspended 10 Jan 2027 (after it);
 #   Zenith cancelled 31 Mar 2025; Rathore active.
 ORGS = {
-    "shakti": dict(email="bidder@shakti.local", name="Shakti Enterprises Pvt Ltd", gstin="27AAECS1234K1Z5",
+    "shakti": dict(email="bidder@shakti.local", name="Shakti Enterprises Pvt Ltd", gstin="27AAECS1234K1ZD",
                    udyam="UDYAM-MH-26-0012345", category="MSE", gst_on_due=V, emd_exempt=True),
-    "navachar": dict(email="bidder@navachar.local", name="Navachar Technologies Pvt Ltd", gstin="29AABCN5678P1Z2",
+    "navachar": dict(email="bidder@navachar.local", name="Navachar Technologies Pvt Ltd", gstin="29AABCN5678P1ZJ",
                      udyam="UDYAM-KA-03-0098765", category="MSE", gst_on_due=NC, emd_exempt=True),
-    "vardhan": dict(email="bidder@vardhan.local", name="Vardhan Infra Private Limited", gstin="24AAKCV4321M1Z8",
+    "vardhan": dict(email="bidder@vardhan.local", name="Vardhan Infra Private Limited", gstin="24AAKCV4321M1Z4",
                     pan="AAKCV4321M", udyam=None, category="Large", gst_on_due=V, emd_exempt=False),
-    "zenith": dict(email="bidder@zenith.local", name="Zenith Supplies Pvt Ltd", gstin="29AABCZ9999Z1Z9",
+    "zenith": dict(email="bidder@zenith.local", name="Zenith Supplies Pvt Ltd", gstin="29AABCZ9999Z1Z7",
                    pan="AABCZ9999Z", udyam=None, category="Medium", gst_on_due=NC, emd_exempt=False),
-    "rathore": dict(email="bidder@rathore.local", name="Rathore Trading Company", gstin="07AAACR5555K1ZQ",
+    "rathore": dict(email="bidder@rathore.local", name="Rathore Trading Company", gstin="07AAACR5555K1Z4",
                     pan="AAACR5555K", udyam=None, category="Large", gst_on_due=V, emd_exempt=False),
 }
 PASSWORD = "Bench#Bidder2026"
@@ -114,7 +114,7 @@ def build_packet(s: dict) -> tuple[list[tuple[str, bytes]], dict, str]:
     secret = f"PRICE-NOTE-{s['id']}-{random.Random(s['id']).randint(1000, 9999)}"
     reg = ["Form GST REG-06 - Registration Certificate"]
     fields: dict[str, str] = {}
-    gst = {"own": o["gstin"], "foreign": "07AAACR5555K1ZQ" if s["org"] != "rathore" else "27AAECS1234K1Z5"}.get(
+    gst = {"own": o["gstin"], "foreign": "07AAACR5555K1Z4" if s["org"] != "rathore" else "27AAECS1234K1ZD"}.get(
         s["gst_in_doc"] or "")
     if gst:
         reg.append(f"GSTIN: {gst}")

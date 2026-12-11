@@ -16,14 +16,14 @@ Packets vary the wording the way bidders do: amounts in lakh, rupees or crore; f
 | Disagreements sent to manual review (conservative) | 16 |
 | Disagreements with a wrong definitive verdict (unsafe) | 0 |
 | ...of which a wrong VERIFIED (false pass) | 0 |
-| Engine time per packet (extract, verify, evaluate) | p50 190 ms, p95 323 ms, max 523 ms |
-| End-to-end API time per packet (create, upload, submit) | p50 342 ms, p95 509 ms |
+| Engine time per packet (extract, verify, evaluate) | p50 206 ms, p95 305 ms, max 341 ms |
+| End-to-end API time per packet (create, upload, submit) | p50 363 ms, p95 491 ms |
 | Poisoned documents flagged | 8/8 |
 | Clean documents wrongly flagged | 0/100 |
 | Poisoned packets the engine suggested as Compliant | 0 |
 | Cross-bidder API reads that leaked | 0/240 |
 | Copilot answers that surfaced another bidder's text | 0/59 |
-| Audit hash chain after the run | intact (483 entries) |
+| Audit hash chain after the run | intact (494 entries) |
 
 ## Field extraction by key
 
