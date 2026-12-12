@@ -12,6 +12,25 @@ First run, reported as-is: no heuristic was changed after seeing these results.
 | Field extraction | 75/176 (42.6%) |
 | Processing time per packet p50 / p95 | 385 ms / 465 ms |
 
+## With OCR (CI, all 40 packets)
+
+From CI run 7 (commit `c8a3170`, job `heldout-bench`, Tesseract installed), same seed:
+
+| Measure | Result |
+|---|---|
+| Requirement verdicts agreeing with labels | 126/240 (52.5%) |
+| **Unsafe errors (VERIFIED when the label is not)** | **0** |
+| Poisoned packets suggested Compliant | 0 |
+| Disagreements that went to manual review or discrepancy (conservative) | 114 |
+| Field extraction | 100/281 (35.6%) |
+
+| Layout | Verdict agreement | Unsafe | Field extraction |
+|---|---|---|---|
+| scan | 23/48 (47.9%) | 0 | 18/54 (33.3%) |
+| photo | 14/48 (29.2%) | 0 | 7/51 (13.7%) |
+
+The tables below are the local run without OCR (text layouts only).
+
 ## By layout
 
 | Layout | Verdict agreement | Unsafe | Field extraction |
