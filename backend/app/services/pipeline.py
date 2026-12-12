@@ -18,6 +18,7 @@ from app.ai import gateway
 from app.ai.embeddings import chunk_pages, embed
 from app.ai.heuristic_entities import extract_entities as heuristic_entities
 from app.ai.heuristic_rules import extract_rules as heuristic_rules
+from app.ai.text_extraction import ocr_confidence
 from app.config import settings
 from app.domain import rules as engine
 from app.domain import scoring
@@ -174,6 +175,12 @@ def extract_bid(db: Session, bid_id: str) -> None:
                             by_key[f.key] = f
                     fields, engine_name = list(by_key.values()), "llm+regex"
             for f in fields:
+                if f.page in text.ocr_pages:
+                    # OCR can misread a digit with no other sign of trouble. A value counts only if every word it
+                    # was read from was read with high confidence; otherwise an officer checks that page.
+                    word_conf = ocr_confidence(text.ocr_words.get(f.page), f.source or f.value)
+                    if word_conf is not None and word_conf < settings.ocr_word_min_confidence:
+                        f.confidence = min(f.confidence, settings.ocr_min_confidence * word_conf / 100)
                 db.add(ExtractedField(document_id=doc.id, bid_id=bid.id, org_id=bid.org_id, key=f.key,
                                       value=f.value, confidence=f.confidence, page=f.page,
                                       bbox=documents.locate(db, doc, f.page, f.value) if f.page not in text.ocr_pages

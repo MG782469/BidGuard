@@ -403,8 +403,14 @@ def main() -> None:
                 if key in extracted and rb.norm(key, extracted[key][0]) == rb.norm(key, want):
                     field_hits[key] += 1
                     per_layout[s["layout"]]["field_hits"] += 1
-            rows.append({"id": s["id"], "layout": s["layout"], "org": s["org"],
-                         "mismatches": {c: [w, got.get(c)] for c, w in expected.items() if got.get(c) != w}})
+            row = {"id": s["id"], "layout": s["layout"], "base": s["base"], "org": s["org"],
+                   "mismatches": {c: [w, got.get(c)] for c, w in expected.items() if got.get(c) != w}}
+            unsafe_codes = [c for c, w in expected.items() if got.get(c) == rb.V and w != rb.V]
+            if unsafe_codes:  # enough detail to diagnose from the public CI page
+                row["unsafe"] = unsafe_codes
+                row["labelled"] = fields
+                row["extracted"] = {k: [v, round(c, 2)] for k, (v, c) in extracted.items()}
+            rows.append(row)
 
     total = sum(sum(c.values()) for c in confusion.values())
     agree = sum(confusion[s][s] for s in confusion)

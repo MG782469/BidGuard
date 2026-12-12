@@ -16,8 +16,8 @@ Packets vary the wording the way bidders do: amounts in lakh, rupees or crore; f
 | Disagreements sent to manual review (conservative) | 16 |
 | Disagreements with a wrong definitive verdict (unsafe) | 0 |
 | ...of which a wrong VERIFIED (false pass) | 0 |
-| Engine time per packet (extract, verify, evaluate) | p50 147 ms, p95 245 ms, max 251 ms |
-| End-to-end API time per packet (create, upload, submit) | p50 244 ms, p95 345 ms |
+| Engine time per packet (extract, verify, evaluate) | p50 157 ms, p95 245 ms, max 404 ms |
+| End-to-end API time per packet (create, upload, submit) | p50 265 ms, p95 399 ms |
 | Poisoned documents flagged | 8/8 |
 | Clean documents wrongly flagged | 0/100 |
 | Poisoned packets the engine suggested as Compliant | 0 |

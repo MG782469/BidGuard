@@ -170,3 +170,45 @@ def test_unreadable_page_blocks_a_profile_only_pass(client, officer, shakti, mon
     report = client.get(f"/api/bids/{bid['id']}/report", headers=shakti).json()
     gst = next(e for e in report["evaluations"] if e["ruleCode"] == "ELG-GST")
     assert gst["state"] == "MANUAL_REVIEW"
+
+
+def _ocr_only_bid(client, officer, shakti, monkeypatch, shaky_word: str | None):
+    """Uploads Shakti's compliant packet as image-only pages whose 'OCR' returns the real text."""
+    from pathlib import Path
+
+    import fitz
+
+    from app.ai import text_extraction
+    from tests.conftest import demo_tender_id
+    sample = fitz.open(Path(__file__).resolve().parents[2] / "samples" / "bid_compliant.pdf")
+    texts = [p.get_text() for p in sample]
+
+    def fake_ocr(page):
+        text = texts[page.number]
+        words = [(w, 50.0 if w == shaky_word else 96.0) for w in text.split()]
+        return text, words
+
+    monkeypatch.setattr(text_extraction, "_ocr", fake_ocr)
+    doc = fitz.open()
+    for _ in texts:
+        page = doc.new_page()
+        pix = fitz.Pixmap(fitz.csGRAY, fitz.IRect(0, 0, 200, 60), False)
+        pix.clear_with(255)
+        page.insert_image(fitz.Rect(56, 56, 256, 116), pixmap=pix)
+    tender = demo_tender_id(client, officer)
+    bid = client.post(f"/api/tenders/{tender}/simulate", headers=shakti).json()
+    client.post(f"/api/bids/{bid['id']}/documents", headers=shakti,
+                files={"file": ("scan.pdf", doc.tobytes(), "application/pdf")})
+    client.post(f"/api/bids/{bid['id']}/submit", headers=shakti)
+    report = client.get(f"/api/bids/{bid['id']}/report", headers=shakti).json()
+    return {e["ruleCode"]: e["state"] for e in report["evaluations"]}, texts
+
+
+def test_low_confidence_ocr_word_cannot_verify_a_requirement(client, officer, shakti, monkeypatch):
+    import re
+    clear, texts = _ocr_only_bid(client, officer, shakti, monkeypatch, None)
+    iso = next(c for c in clear if "ISO" in c)
+    assert clear[iso] == "VERIFIED"  # read clearly, the scanned certificate still counts
+    expiry = re.search(r"Valid\s*(?:Until|Till|Upto)\s*[:\-]?\s*(\S+)", "\n".join(texts), re.IGNORECASE).group(1)
+    shaky, _ = _ocr_only_bid(client, officer, shakti, monkeypatch, expiry)
+    assert shaky[iso] == "MANUAL_REVIEW"  # the expiry date itself was a shaky read

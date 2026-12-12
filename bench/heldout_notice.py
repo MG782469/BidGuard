@@ -15,3 +15,8 @@ for layout, v in sorted(r["by_layout"].items()):
     parts.append(f"{layout}: agree {v.get('agree', 0)}/{v.get('total', 0)}, unsafe {v.get('unsafe', 0)}, "
                  f"fields {v.get('field_hits', 0)}/{v.get('fields', 0)}")
 print(f"::notice title={title}::" + " | ".join(parts))
+for row in r.get("packets_detail", []):
+    if row.get("unsafe"):
+        detail = (f"{row['id']} ({row['layout']} of {row['base']}): unsafe {row['unsafe']}; "
+                  f"labelled {row['labelled']}; extracted {row['extracted']}")
+        print(f"::error title={title}: unsafe packet::" + detail.replace("%", "%25"))

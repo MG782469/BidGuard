@@ -139,7 +139,7 @@ decides a requirement.
 
 | Suite | Command | Result on our machine |
 |---|---|---|
-| Backend: rule engine, end-to-end API flow, security suite, hosting | `cd backend && .venv/Scripts/python -m pytest -q` | 48 passed |
+| Backend: rule engine, end-to-end API flow, security suite, hosting | `cd backend && .venv/Scripts/python -m pytest -q` | 49 passed |
 | PostgreSQL: RLS as the app role, append-only audit, pgvector copilot | `pytest tests_pg` against Postgres (CI job `postgres-rls`) | runs in CI; skipped locally without Postgres |
 | Frontend: components and API client | `cd frontend && npx vitest run` | 9 passed |
 | Smoke test against the running stack | `scripts/smoke.ps1` | passed; also in CI against the full `docker compose` stack (job `compose-stack`) |
@@ -226,6 +226,15 @@ affidavit prose ("authorised signatory of X (hereinafter the Bidder)"), and the 
 number in the numbered form. They go to manual review; we left
 them unfixed so v2 stays an honest test. The main benchmark's verdicts did not change. CI runs v2 and v1 with OCR
 on every push ([bench/HELDOUT_V2.md](bench/HELDOUT_V2.md)); the scan and photo numbers are on the run page.
+
+**The v2 OCR run found a second safety gap, and CI blocked it.** With Tesseract (CI run 9, commit `b73b2b2`), v2
+agreed on 205/240 verdicts but produced **1 unsafe verdict on a phone-photo packet**: the improved extractor now
+reads more from OCR text, so a misread could reach a verdict. The build failed, as designed. The fix is a general
+rule rather than a photo tweak: every OCR word keeps Tesseract's confidence, every extracted field records the
+words it came from, and a field counts only if all of those words were read with confidence of at least 85
+(`OCR_WORD_MIN_CONFIDENCE`); otherwise the requirement goes to manual review for that page. A clear scan still
+verifies (test `test_low_confidence_ocr_word_cannot_verify_a_requirement`). Because this rule was written after
+seeing v2's photo result, v2's scan and photo numbers are no longer untouched; its text-layout result above is.
 
 **One real safety gap found and fixed.** Running the scanned layouts with no OCR available (the worst case: nothing
 on those pages can be read) produced one unsafe verdict. A scan carried another company's GSTIN, the engine could

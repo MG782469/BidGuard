@@ -1,6 +1,6 @@
 """Uploading and reading documents. Text extraction is cached by content hash, so jobs are idempotent."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from sqlalchemy.orm import Session
 
@@ -17,6 +17,7 @@ class DocumentText:
     pages: list[str]
     ocr_pages: list[int]
     signed: bool
+    ocr_words: dict[int, list[tuple[str, float]]] = field(default_factory=dict)
 
 
 def store(db: Session, *, file_name: str, data: bytes, uploaded_by: str | None, tender_id: str | None = None,
@@ -39,7 +40,8 @@ def read_text(db: Session, doc: Document) -> DocumentText:
         data = storage.get(doc.storage_key)
         parsed = extract_text(data, doc.file_name)  # raises UnreadableDocument
         try:
-            result = {"pages": parsed.pages, "ocrPages": sorted(parsed.ocr_pages), "signed": parsed.signed}
+            result = {"pages": parsed.pages, "ocrPages": sorted(parsed.ocr_pages), "signed": parsed.signed,
+                      "ocrWords": {str(k): [[w, c] for w, c in v] for k, v in parsed.ocr_words.items()}}
         finally:
             parsed.close()
         cached = ExtractionCache(sha256=doc.sha256, kind="text", result=result)
@@ -49,7 +51,8 @@ def read_text(db: Session, doc: Document) -> DocumentText:
     doc.ocr_used = bool(r["ocrPages"])
     doc.signed = bool(r["signed"])
     doc.injection_flags = scan_text("\n".join(r["pages"])) or None
-    return DocumentText(r["pages"], r["ocrPages"], r["signed"])
+    words = {int(k): [(w, float(c)) for w, c in v] for k, v in (r.get("ocrWords") or {}).items()}
+    return DocumentText(r["pages"], r["ocrPages"], r["signed"], words)
 
 
 def locate(db: Session, doc: Document, page: int | None, value: str) -> list[float] | None:

@@ -21,6 +21,9 @@ class ExtractedField:
     confidence: float
     page: int | None
     bbox: list[float] | None = None
+    # The text the value was read from, as written ("31st December 2027", "45,00,000"); parts joined by " | ".
+    # Used to look up OCR word confidence for exactly those words.
+    source: str | None = None
 
     def to_json(self) -> dict[str, Any]:
         return {"key": self.key, "value": self.value, "confidence": round(self.confidence, 3),

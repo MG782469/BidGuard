@@ -3,6 +3,7 @@
 import functools
 import io
 import logging
+import re
 from dataclasses import dataclass, field
 
 import fitz  # PyMuPDF
@@ -33,6 +34,8 @@ class DocumentText:
     ocr_used: bool
     _doc: fitz.Document = field(repr=False)
     _ocr_pages: set[int] = field(default_factory=set, repr=False)
+    # page -> [(word, confidence 0-100)] for OCR pages, in reading order
+    ocr_words: dict[int, list[tuple[str, float]]] = field(default_factory=dict, repr=False)
 
     def locate(self, page: int | None, value: str) -> list[float] | None:
         """Bounding box [x0, y0, x1, y1] of the value on its page, for evidence deep-links (text-layer pages only)."""
@@ -72,19 +75,23 @@ def extract_text(data: bytes, filename: str) -> DocumentText:
 
     pages: list[str] = []
     ocr_pages: set[int] = set()
+    ocr_words: dict[int, list[tuple[str, float]]] = {}
     for number, page in enumerate(doc, start=1):
         text = page.get_text("text") if doc.is_pdf else ""
         if len(text.strip()) < _MIN_NATIVE_CHARS:
-            ocr_text = _ocr(page)
-            if ocr_text is not None:
-                text = ocr_text
+            result = _ocr(page)
+            if result is not None:
+                text, words = result if isinstance(result, tuple) else (result, [])
                 ocr_pages.add(number)
+                if words:
+                    ocr_words[number] = words
         pages.append(text)
 
-    return DocumentText(pages, bool(ocr_pages), doc, ocr_pages)
+    return DocumentText(pages, bool(ocr_pages), doc, ocr_pages, ocr_words)
 
 
-def _ocr(page: fitz.Page) -> str | None:
+def _ocr(page: fitz.Page) -> tuple[str, list[tuple[str, float]]] | None:
+    """OCR one page. Returns the text (one line per OCR line) and every word with Tesseract's confidence."""
     if not tesseract_available():
         log.warning("Page %s has no text layer and Tesseract is not installed; skipping OCR", page.number + 1)
         return None
@@ -93,4 +100,49 @@ def _ocr(page: fitz.Page) -> str | None:
 
     pix = page.get_pixmap(dpi=200)
     image = Image.open(io.BytesIO(pix.tobytes("png")))
-    return pytesseract.image_to_string(image, lang="eng")
+    data = pytesseract.image_to_data(image, lang="eng", output_type=pytesseract.Output.DICT)
+    lines: dict[tuple[int, int, int], list[str]] = {}
+    words: list[tuple[str, float]] = []
+    for i, word in enumerate(data["text"]):
+        word = (word or "").strip()
+        conf = float(data["conf"][i])
+        if not word or conf < 0:
+            continue
+        lines.setdefault((data["block_num"][i], data["par_num"][i], data["line_num"][i]), []).append(word)
+        words.append((word, conf))
+    return "\n".join(" ".join(ws) for ws in lines.values()), words
+
+
+def _tokens(text: str) -> list[str]:
+    return re.findall(r"[A-Za-z0-9]+", text.upper())
+
+
+def ocr_confidence(words: list[tuple[str, float]] | None, source: str) -> float | None:
+    """Lowest OCR confidence (0-100) among the words a value was read from; None when it cannot be told.
+
+    `source` is the text the extractor matched; parts joined by " | " are looked up separately. A part whose words
+    are not found in order is looked up token by token, and only if nothing matches does it use the page median.
+    """
+    if not words:
+        return None
+    flat = [(t, conf) for word, conf in words for t in _tokens(word)]
+    if not flat:
+        return None
+    confs = sorted(c for _, c in flat)
+    median = confs[len(confs) // 2]
+    lowest = 100.0
+    for part in source.split(" | "):
+        want = _tokens(part)
+        if not want:
+            continue
+        found = None
+        for i in range(len(flat) - len(want) + 1):
+            if all(flat[i + k][0] == want[k] for k in range(len(want))):
+                found = min(flat[i + k][1] for k in range(len(want)))
+                break
+        if found is None:  # not in order: take each distinctive token (has a digit, or 4+ letters) on its own
+            hits = [next((c for t, c in flat if t == w), None) for w in want if re.search(r"\d", w) or len(w) >= 4]
+            hits = [c for c in hits if c is not None]
+            found = min(hits) if hits else median
+        lowest = min(lowest, found)
+    return lowest

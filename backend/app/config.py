@@ -61,6 +61,9 @@ class Settings:
 
     # Verification policy.
     ocr_min_confidence: float = field(default_factory=lambda: float(os.getenv("OCR_MIN_CONFIDENCE", "0.6")))
+    # A value read by OCR counts only if every word it came from has at least this Tesseract confidence (0-100);
+    # otherwise its confidence drops below ocr_min_confidence and the requirement goes to manual review.
+    ocr_word_min_confidence: float = field(default_factory=lambda: float(os.getenv("OCR_WORD_MIN_CONFIDENCE", "85")))
     name_match_accept: float = field(default_factory=lambda: float(os.getenv("NAME_MATCH_ACCEPT", "0.9")))
     name_match_reject: float = field(default_factory=lambda: float(os.getenv("NAME_MATCH_REJECT", "0.6")))
     source_latency_ms: int = field(default_factory=lambda: int(os.getenv("MOCK_SOURCE_LATENCY_MS", "0")))

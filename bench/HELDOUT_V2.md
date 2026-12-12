@@ -10,7 +10,7 @@ Run once after the tuning on v1, reported as-is: no heuristic was changed after 
 | Poisoned packets suggested Compliant | 0 |
 | Disagreements that went to manual review or discrepancy (conservative) | 9 |
 | Field extraction | 150/168 (89.3%) |
-| Processing time per packet p50 / p95 | 284 ms / 349 ms |
+| Processing time per packet p50 / p95 | 328 ms / 390 ms |
 
 ## By layout
 
@@ -43,4 +43,4 @@ Run once after the tuning on v1, reported as-is: no heuristic was changed after 
 | DISCREPANCY | 0 | 0 | 6 | 0 |
 | MANUAL_REVIEW | 0 | 0 | 0 | 24 |
 
-What this shows: on unfamiliar layouts the offline extractor reads fewer fields, and the engine turns what it cannot read into manual review instead of a pass. The unsafe-error count is the number that matters for a compliance tool; extraction coverage is what the optional LLM path improves.
+What this shows: on document styles the extractor was not tuned on, what it cannot read goes to manual review instead of a pass. The unsafe-error count is the number that matters for a compliance tool; the optional LLM path raises extraction coverage further.

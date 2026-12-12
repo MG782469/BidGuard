@@ -139,6 +139,7 @@ Each leaf returns `pass`, `fail` or `unknown`, plus flags:
 | Document identifier differs from the bidder's profile, or PAN in GSTIN differs from org PAN | fact flagged | `discrepancy` |
 | GSTIN fails the GSTN check digit, state code or PAN holder type (checked offline, no registry call) | source check `NotFound` with the reason | `discrepancy` |
 | Part of the bid could not be read reliably (no text layer and no OCR, or OCR-only pages) and an identifier comes only from the profile | profile fact flagged with the page list | `unread_evidence` → manual review |
+| A value read by OCR from words Tesseract was unsure of (any word below `OCR_WORD_MIN_CONFIDENCE`, default 85) | field confidence drops below `OCR_MIN_CONFIDENCE` | `low_confidence` → manual review |
 
 `all` fails if any child fails cleanly, passes if all pass, otherwise is unknown. `any` is the dual. Only the
 children that decide the result pass their flags up, so a confident failure is not hidden behind an unrelated

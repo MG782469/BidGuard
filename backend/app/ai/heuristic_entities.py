@@ -67,15 +67,15 @@ class _Collector:
     def __init__(self) -> None:
         self.fields: dict[str, ExtractedField] = {}
 
-    def add(self, key: str, value: str, confidence: float, page: int) -> None:
+    def add(self, key: str, value: str, confidence: float, page: int, source: str | None = None) -> None:
         current = self.fields.get(key)
         if current is None or confidence > current.confidence:
-            self.fields[key] = ExtractedField(key, value, confidence, page)
+            self.fields[key] = ExtractedField(key, value, confidence, page, source=source or value)
 
 
 def extract_entities(pages: list[str]) -> list[ExtractedField]:
     out = _Collector()
-    turnover_by_year: dict[int, tuple[int, int]] = {}
+    turnover_by_year: dict[int, tuple[int, int, str]] = {}
 
     for index, text in enumerate(pages, start=1):
         if not text or not text.strip():
@@ -90,7 +90,7 @@ def extract_entities(pages: list[str]) -> list[ExtractedField]:
                 out.add("legal.name", value, 0.9, index)
                 break
         if m := MS_NAME.search(text):
-            out.add("legal.name", m.group(1).strip(" ."), 0.75, index)
+            out.add("legal.name", m.group(1).strip(" ."), 0.75, index, m.group(0))
         if m := PAN_LABELLED.search(text):
             out.add("pan", m.group(1), 0.9, index)
         if m := CIN.search(text):
@@ -100,30 +100,30 @@ def extract_entities(pages: list[str]) -> list[ExtractedField]:
         if m := EPFO.search(text):
             out.add("epfo", m.group(1).upper(), 0.85, index)
 
-        yearly: list[tuple[str, str, int | None]] = []
+        yearly: list[tuple[str, str, int | None, str]] = []  # (FY start, FY end, amount, source)
         if first := list(TURNOVER_AMOUNT_FIRST.finditer(text)):
-            yearly = [(m.group(3), m.group(4), parse_amount(m.group(1), m.group(2))) for m in first]
+            yearly = [(m.group(3), m.group(4), parse_amount(m.group(1), m.group(2)), m.group(0)) for m in first]
         elif listed := list(TURNOVER_YEAR.finditer(text)):
-            yearly = [(m.group(1), m.group(2), parse_amount(m.group(3), m.group(4))) for m in listed]
+            yearly = [(m.group(1), m.group(2), parse_amount(m.group(3), m.group(4)), m.group(0)) for m in listed]
         elif unit := TURNOVER_UNIT.search(text):
             word = unit.group(1).lower().rstrip(".")
             unit_name = None if word in ("rs", "inr", "₹", "rupees") else word
-            yearly = [(m.group(1), m.group(2), parse_amount(m.group(3), unit_name))
+            yearly = [(m.group(1), m.group(2), parse_amount(m.group(3), unit_name), m.group(0))
                       for m in TURNOVER_BARE.finditer(text[unit.start():])]
-        for start_s, end, amount in yearly:
+        for start_s, end, amount, source in yearly:
             start = int(start_s)
             year = int(end) if len(end) == 4 else (start // 100) * 100 + int(end)
             if amount is not None and year == start + 1:
-                turnover_by_year[year] = (amount, index)
-                out.add(f"turnover.fy{year}", str(amount), 0.85, index)
+                turnover_by_year[year] = (amount, index, source)
+                out.add(f"turnover.fy{year}", str(amount), 0.85, index, source)
         if m := TURNOVER_AVG.search(text):
             amount = parse_amount(m.group(1), m.group(2))
             if amount is not None:
-                out.add("turnover.avg3y", str(amount), 0.85, index)
+                out.add("turnover.avg3y", str(amount), 0.85, index, m.group(0))
 
         for pattern in EXPERIENCE:
             if m := pattern.search(text):
-                out.add("experience.years", m.group(1), 0.75, index)
+                out.add("experience.years", m.group(1), 0.75, index, m.group(0))
                 break
         else:
             lines = text.splitlines()
@@ -133,7 +133,7 @@ def extract_entities(pages: list[str]) -> list[ExtractedField]:
                 window = line if re.search(r"\d", line) else line + " " + (lines[i + 1] if i + 1 < len(lines) else "")
                 found = next((m for p in EXPERIENCE_WEAK if (m := p.search(window))), None)
                 if found and 0 < int(found.group(1)) < 60:
-                    out.add("experience.years", found.group(1), 0.7, index)
+                    out.add("experience.years", found.group(1), 0.7, index, found.group(0))
                     break
 
         if ISO_9001.search(text):
@@ -145,10 +145,10 @@ def extract_entities(pages: list[str]) -> list[ExtractedField]:
                     break
                 pos = m.start() + 1
             if (m := EXPIRY.search(text)) and (iso := parse_date(m.group(1))):
-                out.add("iso9001.expiry", iso, 0.85, index)
+                out.add("iso9001.expiry", iso, 0.85, index, m.group(1))
 
-        if OEM.search(text):
-            out.add("oem.authorization", "yes", 0.7, index)
+        if m := OEM.search(text):
+            out.add("oem.authorization", "yes", 0.7, index, m.group(0))
 
         lines = text.splitlines()
         for i, line in enumerate(lines):
@@ -157,14 +157,15 @@ def extract_entities(pages: list[str]) -> list[ExtractedField]:
             window = " ".join(lines[i:i + 5])  # a table puts amount and mode on the following lines
             if NOT_PAID.search(window):
                 break
-            if PAYMENT.search(window):
-                out.add("emd.paid", "yes", 0.7, index)
+            if paid := PAYMENT.search(window):
+                out.add("emd.paid", "yes", 0.7, index, EMD.search(line).group(0) + " | " + paid.group(0))
                 break
 
     # Derive the three-year average when the document lists yearly turnover but no average.
     if "turnover.avg3y" not in out.fields and len(turnover_by_year) >= 3:
         latest = sorted(turnover_by_year)[-3:]
         average = sum(turnover_by_year[y][0] for y in latest) // 3
-        out.add("turnover.avg3y", str(average), 0.8, turnover_by_year[latest[-1]][1])
+        out.add("turnover.avg3y", str(average), 0.8, turnover_by_year[latest[-1]][1],
+                " | ".join(turnover_by_year[y][2] for y in latest))
 
     return list(out.fields.values())
