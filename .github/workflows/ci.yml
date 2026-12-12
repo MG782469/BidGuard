@@ -128,8 +128,8 @@ jobs:
         run: docker logs app
 
   heldout-bench:
-    # Layouts the extractor was never written against, including scanned and photographed pages (OCR).
-    # Fails the build if any requirement is VERIFIED when its label says otherwise.
+    # v2: document styles the extractor was never tuned on (the test set); v1: the first held-out set, now used for
+    # development. Both include scanned and photographed pages (OCR). Fails on any unsafe verdict in either.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -140,26 +140,32 @@ jobs:
           cache-dependency-path: backend/requirements*.txt
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng
       - run: pip install -r backend/requirements-dev.txt
-      - run: python bench/heldout.py > heldout.log 2>&1 || (tail -50 heldout.log; exit 1)
+      - run: |
+          HELDOUT_SET=v2 python bench/heldout.py > heldout.log 2>&1 || (tail -50 heldout.log; exit 1)
+          HELDOUT_SET=v1 python bench/heldout.py >> heldout.log 2>&1 || (tail -50 heldout.log; exit 1)
       - if: failure()
         run: |
           { tail -30 heldout.log; cat bench/HELDOUT.md 2>/dev/null | head -25; } | python3 -c "import sys;print('::error title=heldout log tail::'+sys.stdin.read()[-3500:].replace('%','%25').replace(chr(13),'').replace(chr(10),'%0A'))"
       - name: Results
         run: |
-          cat bench/HELDOUT.md >> "$GITHUB_STEP_SUMMARY"
-          cat bench/HELDOUT.md
-          python bench/heldout_notice.py
-          python -c "import json;r=json.load(open('bench/out/heldout.json'));assert r['ocr'],'OCR missing';assert r['unsafe_false_pass']==0 and r['poisoned_passed']==0,r"
+          cat bench/HELDOUT_V2.md bench/HELDOUT.md >> "$GITHUB_STEP_SUMMARY"
+          python bench/heldout_notice.py bench/out/heldout_v2.json "Held-out v2 (test set)"
+          python bench/heldout_notice.py bench/out/heldout.json "Held-out v1 (dev set)"
+          for f in bench/out/heldout_v2.json bench/out/heldout.json; do
+            python -c "import json,sys;r=json.load(open(sys.argv[1]));assert r['ocr'],'OCR missing';assert r['unsafe_false_pass']==0 and r['poisoned_passed']==0,r" "$f"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: heldout-results
           path: |
             bench/HELDOUT.md
+            bench/HELDOUT_V2.md
             bench/out/heldout.json
+            bench/out/heldout_v2.json
 
   compose-stack:
-    # The full multi-container stack from docker-compose.yml (Postgres, Redis, MinIO, API, three Celery workers,
+    # The full multi-container stack from docker-compose.yml (Postgres, Redis, API, three Celery workers,
     # nginx web), then the end-to-end smoke script through the web container's proxy.
     runs-on: ubuntu-latest
     steps:

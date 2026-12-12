@@ -1,0 +1,26 @@
+name: keepalive
+
+# Render's free tier sleeps after 15 minutes without traffic and then takes about a minute to wake up.
+# Until the finale (19-20 Dec 2026) this pings the live demo every 10 minutes so judges never hit a cold start.
+# One always-on free instance fits inside Render's 750 free instance hours a month. Delete this file afterwards.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping the live demo
+        run: |
+          if [ "$(date -u +%Y%m%d)" -gt 20261220 ]; then echo "Finale is over; nothing to do."; exit 0; fi
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 90 https://bidguard-r5s8.onrender.com/health) && \
+              [ "$code" = 200 ] && { echo "up ($code)"; exit 0; }
+            echo "attempt $i: $code"; sleep 20
+          done
+          echo "::warning::Live demo did not answer /health with 200"

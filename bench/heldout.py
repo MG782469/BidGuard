@@ -45,17 +45,22 @@ from app.main import app  # noqa: E402
 from app.models import ExtractedField  # noqa: E402
 from app.seed import DEMO_TENDER_TEXT  # noqa: E402
 
+# Two sets. v1 (seed 7331) was the first held-out set; after its first run the extractor was improved using its
+# failures, so v1 is now a development set. v2 (seed 9021) uses three new document styles written before that
+# tuning began and is run as the untouched test set.
+SET = os.getenv("HELDOUT_SET", "v2")
 N = int(os.getenv("HELDOUT_PACKETS", "40"))
-SEED = int(os.getenv("HELDOUT_SEED", "7331"))  # different from the main benchmark's seed
-LAYOUTS = ["table", "letter", "twocol", "scan", "photo"]
+SEED = int(os.getenv("HELDOUT_SEED", "7331" if SET == "v1" else "9021"))  # both differ from the main benchmark's
+LAYOUTS = (["table", "letter", "twocol"] if SET == "v1" else ["affidavit", "form", "ca_cert"]) + ["scan", "photo"]
 OUT = rb.ROOT / "bench"
+SUFFIX = "" if SET == "v1" else "_V2"
 
 
 def scenario(i: int, rng: random.Random) -> dict:
     s = rb.scenario(i, rng)
     s["id"] = f"H{i + 1:03d}"
     s["layout"] = LAYOUTS[i % len(LAYOUTS)]
-    s["base"] = rng.choice(["table", "letter", "twocol"])  # what a scan or photo is a picture of
+    s["base"] = rng.choice(LAYOUTS[:3])  # what a scan or photo is a picture of
     return s
 
 
@@ -185,7 +190,82 @@ def render_twocol(f: dict) -> list:
     return [doc]
 
 
-RENDER = {"table": render_table, "letter": render_letter, "twocol": render_twocol}
+# ---------------------------------------------------------------- v2 renderers (written before any extractor tuning)
+
+def _lakh(v: int) -> str:
+    return f"{v:.2f}"
+
+
+def render_affidavit(f: dict) -> list:
+    doc = fitz.open()
+    reg = f"GST registration No. {f['gst']}" if f["gst"] else "GST registration (applied, ARN pending)"
+    ud = f" The Bidder is an MSE holding Udyam Registration Certificate No. {f['udyam']}." if f["udyam"] else ""
+    crore = [f"Rs. {v / 100:.2f} Crore" for v in f["years"]]
+    texts = [
+        "AFFIDAVIT CUM UNDERTAKING\n\n(on non-judicial stamp paper of Rs. 100)\n\nI, the undersigned, authorised "
+        f"signatory of {f['name']} (hereinafter the Bidder), having its {reg}, do hereby solemnly affirm that the "
+        f"particulars furnished in this bid are true and correct.{ud}",
+        "FINANCIAL STANDING\n\nThe revenue from operations of the Bidder, as per audited balance sheets, was "
+        f"{crore[0]} for FY 2021-22, {crore[1]} for FY 2022-23 and {crore[2]} for FY 2023-24."
+        + (f"\n\nThe Bidder has been engaged in the supply of similar goods over a period of {f['exp']} years."
+           if f["exp"] is not None else ""),
+        ((f"The Bidder is certified to ISO 9001:2015 vide Certificate Reg. No. QMS-IN-7720, date of expiry "
+          f"{f['iso'].isoformat()}." if f["iso"] else "No ISO certification is claimed.")
+         + ("\n\nEarnest Money Deposit of Rs. 2,40,000 has been paid vide Demand Draft No. 482913 drawn on SBI."
+            if f["emd"] else "")),
+    ]
+    for t in texts:
+        doc.new_page().insert_textbox(fitz.Rect(72, 90, 523, 780), t, fontsize=11, fontname="tiro")
+    return [doc]
+
+
+def render_form(f: dict) -> list:
+    doc = fitz.open()
+    rows = [f"1. Name of the Bidder ............ {f['name']}",
+            f"2. GSTIN ............ {f['gst'] or 'Not available'}"]
+    if f["udyam"]:
+        rows.append(f"3. Udyam No. ............ {f['udyam']}")
+    rows.append("4. Annual turnover, last three financial years (Rs. in lakh): "
+                + " | ".join(f"{fy} - {_lakh(v)}" for fy, v in zip(("2021-22", "2022-23", "2023-24"), f["years"])))
+    if f["exp"] is not None:
+        rows.append(f"5. Relevant experience (years) ............ {f['exp']}")
+    if f["iso"]:
+        rows.append(f"6. Quality certification ............ ISO 9001:2015, No. QMS-IN-7720, validity "
+                    f"{f['iso'].strftime('%d.%m.%Y')}")
+    if f["emd"]:
+        rows.append("7. EMD details ............ Rs. 2.40 lakh, NEFT ref. N2611240099")
+    p = doc.new_page()
+    p.insert_text((56, 70), "BIDDER INFORMATION FORM (Annexure-I)", fontsize=13, fontname="hebo")
+    p.insert_textbox(fitz.Rect(56, 90, 540, 780), "\n\n".join(rows), fontsize=10)
+    return [doc]
+
+
+def render_ca_cert(f: dict) -> list:
+    doc = fitz.open()
+    p = doc.new_page()
+    lines = ["CHARTERED ACCOUNTANT'S CERTIFICATE", "", f"Name of the entity: {f['name']}"]
+    if f["gst"]:
+        lines.append(f"GST No.: {f['gst']}")
+    if f["udyam"]:
+        lines.append(f"Udyam Registration: {f['udyam']}")
+    lines += ["", "Year        Turnover (in Rs.)"]
+    lines += [f"{fy}     {inr(v)[4:]}" for fy, v in zip(("2021-22", "2022-23", "2023-24"), f["years"])]
+    if f["exp"] is not None:
+        lines += ["", f"The entity has {f['exp']} years of experience in supplying similar items."]
+    p.insert_textbox(fitz.Rect(56, 70, 540, 780), "\n".join(lines), fontsize=10)
+    p = doc.new_page()
+    more = []
+    if f["iso"]:
+        more += ["Quality Management System", "ISO 9001:2015", "Certificate No.: QMS-IN-7720",
+                 f"Valid up to: {f['iso'].strftime('%d/%m/%Y')}"]
+    if f["emd"]:
+        more += ["", "Bid Security / EMD: Rs. 2,40,000 deposited through RTGS"]
+    p.insert_textbox(fitz.Rect(56, 70, 540, 780), "\n".join(more) or "Nil", fontsize=10)
+    return [doc]
+
+
+RENDER = {"table": render_table, "letter": render_letter, "twocol": render_twocol,
+          "affidavit": render_affidavit, "form": render_form, "ca_cert": render_ca_cert}
 
 
 def rasterise(doc: fitz.Document, kind: str, rng: random.Random) -> bytes:
@@ -329,7 +409,7 @@ def main() -> None:
     total = sum(sum(c.values()) for c in confusion.values())
     agree = sum(confusion[s][s] for s in confusion)
     result = {
-        "packets": len(scenarios), "skipped_no_ocr": len(skipped), "ocr": ocr, "seed": SEED,
+        "set": SET, "packets": len(scenarios), "skipped_no_ocr": len(skipped), "ocr": ocr, "seed": SEED,
         "requirements": total, "agree": agree, "unsafe_false_pass": unsafe, "poisoned_passed": poisoned_passed,
         "conservative": sum(confusion[w][h] for w in confusion for h in confusion[w]
                             if w != h and h in (rb.MR, rb.D)),
@@ -342,7 +422,7 @@ def main() -> None:
         "packets_detail": rows,
     }
     (OUT / "out").mkdir(exist_ok=True)
-    (OUT / "out" / "heldout.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+    (OUT / "out" / f"heldout{SUFFIX.lower()}.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     write_markdown(result)
     print(json.dumps({k: v for k, v in result.items() if k not in ("packets_detail",)}, indent=2))
 
@@ -352,11 +432,15 @@ def write_markdown(r: dict) -> None:
         return f"{a}/{b} ({100 * a / b:.1f}%)" if b else "n/a"
 
     lines = [
-        "# Held-out benchmark (layouts the extractor was not written against)", "",
+        ("# Held-out benchmark v1 (now a development set)" if SET == "v1" else
+         "# Held-out benchmark v2 (test set: document styles written before the extractor was tuned)"), "",
         f"Generated by `bench/heldout.py`, seed {r['seed']}, {r['packets']} packets, OCR "
         f"{'available' if r['ocr'] else 'NOT available: scanned and photographed packets skipped'}"
         + (f" ({r['skipped_no_ocr']} skipped)" if r["skipped_no_ocr"] else "") + ".",
-        "First run, reported as-is: no heuristic was changed after seeing these results.", "",
+        ("The extractor was improved using this set's first-run failures, so these numbers are not held-out any "
+         "more; the first-run numbers are kept in the README." if SET == "v1" else
+         "Run once after the tuning on v1, reported as-is: no heuristic was changed after seeing these results."),
+        "",
         "| Measure | Result |", "|---|---|",
         f"| Requirement verdicts agreeing with labels | {pct(r['agree'], r['requirements'])} |",
         f"| **Unsafe errors (VERIFIED when the label is not)** | **{r['unsafe_false_pass']}** |",
@@ -378,11 +462,12 @@ def write_markdown(r: dict) -> None:
     for want in (rb.V, rb.NC, rb.D, rb.MR):
         c = r["confusion"].get(want, {})
         lines.append(f"| {want} | " + " | ".join(str(c.get(h, 0)) for h in (rb.V, rb.NC, rb.D, rb.MR)) + " |")
-    lines += ["", "What this shows: on unfamiliar layouts the offline extractor reads fewer fields, and the engine "
-              "turns what it cannot read into manual review instead of a pass. The unsafe-error count is the "
-              "number that matters for a compliance tool; extraction coverage is what the optional LLM path "
-              "improves.", ""]
-    (OUT / "HELDOUT.md").write_text("\n".join(lines), encoding="utf-8")
+    lines += ["", ("What this shows: this is the development set, so high numbers here are expected and prove "
+                   "little; the v2 test set (bench/HELDOUT_V2.md) is the honest measure." if SET == "v1" else
+                   "What this shows: on document styles the extractor was not tuned on, what it cannot read goes to "
+                   "manual review instead of a pass. The unsafe-error count is the number that matters for a "
+                   "compliance tool; the optional LLM path raises extraction coverage further."), ""]
+    (OUT / f"HELDOUT{SUFFIX}.md").write_text("\n".join(lines), encoding="utf-8")
 
 
 if __name__ == "__main__":

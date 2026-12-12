@@ -15,6 +15,7 @@ A match is never a pass by itself: `verified` passes only when the record matche
 Active on the rule's as-of date.
 """
 
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
@@ -304,6 +305,7 @@ def parse_date(raw: str | date | None) -> date | None:
     if isinstance(raw, date):
         return raw
     s = " ".join(str(raw).strip().split())
+    s = re.sub(r"\b(\d{1,2})(?:st|nd|rd|th)\b", r"\1", s, flags=re.IGNORECASE)  # 31st December 2027
     for fmt in _DATE_FORMATS:
         try:
             return datetime.strptime(s, fmt).date()

@@ -139,12 +139,12 @@ decides a requirement.
 
 | Suite | Command | Result on our machine |
 |---|---|---|
-| Backend: rule engine, end-to-end API flow, security suite, hosting | `cd backend && .venv/Scripts/python -m pytest -q` | 47 passed |
+| Backend: rule engine, end-to-end API flow, security suite, hosting | `cd backend && .venv/Scripts/python -m pytest -q` | 48 passed |
 | PostgreSQL: RLS as the app role, append-only audit, pgvector copilot | `pytest tests_pg` against Postgres (CI job `postgres-rls`) | runs in CI; skipped locally without Postgres |
 | Frontend: components and API client | `cd frontend && npx vitest run` | 9 passed |
 | Smoke test against the running stack | `scripts/smoke.ps1` | passed; also in CI against the full `docker compose` stack (job `compose-stack`) |
 | Benchmark | `backend/.venv/Scripts/python bench/run_bench.py` | see below |
-| Held-out benchmark (new layouts, scans, photos) | `backend/.venv/Scripts/python bench/heldout.py` | see below; CI job `heldout-bench` runs it with OCR and fails on any unsafe verdict |
+| Held-out benchmark (new layouts, scans, photos) | `backend/.venv/Scripts/python bench/heldout.py` (v2 test set; `HELDOUT_SET=v1` for the dev set) | see below; CI job `heldout-bench` runs both with OCR and fails on any unsafe verdict |
 
 [bench/RESULTS.md](bench/RESULTS.md): 60 synthetic bidder packets (360 requirement verdicts) with varied wording,
 expired or missing evidence, contradictory identifiers, poisoned documents and GST outages, labelled from the
@@ -164,7 +164,7 @@ These numbers are for synthetic text PDFs in offline mode, and the packets share
 generator, so they show the engine's logic, not how well extraction generalises. That is what the held-out set is
 for.
 
-**Held-out set** ([bench/HELDOUT.md](bench/HELDOUT.md), [bench/heldout.py](bench/heldout.py)): a separate renderer
+**Held-out set v1, first run** ([bench/heldout.py](bench/heldout.py)): a separate renderer
 with layouts and wording the extractor was never written against: ruled tables ("GST Identification Number",
 "INR 45,00,000"), prose letters ("This is to certify that M/s ... holding GSTIN ...", "31st December 2027"),
 two-column pages, and the same documents as 150-dpi scans (rotated, noisy, JPEG) and phone-photo imitations
@@ -172,7 +172,7 @@ two-column pages, and the same documents as 150-dpi scans (rotated, noisy, JPEG)
 seeing it. One harness bug was fixed: a skipped layout let the same company bid twice on one tender, and the second
 upload was being rejected.
 
-| Held-out, text layouts (24 packets, 144 verdicts) | Result |
+| Held-out v1 first run, text layouts (24 packets, 144 verdicts) | Result |
 |---|---|
 | Verdicts agreeing with the label | 89/144 (61.8%) |
 | **Unsafe errors (VERIFIED when the label is not)** | **0** |
@@ -180,7 +180,7 @@ upload was being rejected.
 | Disagreements, all conservative (manual review) | 55 |
 | Field extraction | 75/176 (42.6%) |
 
-With Tesseract (CI run 7 on commit `c8a3170`, all 40 packets including scans and photos):
+First run with Tesseract (CI run 7 on commit `c8a3170`, all 40 packets including scans and photos):
 
 | Held-out, all layouts with OCR (40 packets, 240 verdicts) | Result |
 |---|---|
@@ -199,6 +199,33 @@ With Tesseract (CI run 7 on commit `c8a3170`, all 40 packets including scans and
 | photo (skewed, uneven light, blurred) | 14/48 | 0 | 7/51 |
 
 Agreement falls as the input gets worse, and every lost verdict becomes manual review, never a wrong pass.
+
+**Then we improved the extractor, and tested it on documents it had never seen.** The first run showed which
+common phrasings the offline extractor missed: names in table cells and after "M/s", turnover written amount-first
+or with the unit in a column heading ("Rs. in lakh"), experience stated as "for the past 5 years", bid security paid
+by RTGS, NEFT or DD, ordinal dates ("31st December 2027"). Fixing those on v1 would make v1 useless as a test, so
+the protocol was:
+
+1. Before touching the extractor, write a second set, **v2** (seed 9021), in three new document styles: a notarised
+   affidavit (turnover in crore, "Certificate Reg. No."), a numbered bidder form with dotted leaders, and a
+   chartered accountant's certificate with a "Turnover (in Rs.)" column, plus scans and photos of them.
+2. Improve the extractor using only v1's failures. v1 is now a development set (it reaches 144/144, which proves
+   nothing on its own, so we do not quote it as a result).
+3. Run v2 once and report it as-is. No heuristic was changed after seeing it.
+
+| Held-out v2 test set, text layouts (24 packets, 144 verdicts) | First-run extractor (on v1) | Improved extractor (on v2, unseen) |
+|---|---|---|
+| Verdicts agreeing with the label | 89/144 (61.8%) | **135/144 (93.8%)** |
+| **Unsafe errors (VERIFIED when the label is not)** | **0** | **0** |
+| Poisoned packets suggested Compliant | 0 | 0 |
+| Disagreements, all conservative (manual review) | 55 | 9 |
+| Field extraction | 75/176 (42.6%) | **150/168 (89.3%)** |
+
+By style on v2: affidavit 48/48, CA certificate 48/48, numbered form 39/48. The remaining misses are the bidder's name inside
+affidavit prose ("authorised signatory of X (hereinafter the Bidder)"), and the experience row and "No." ISO
+number in the numbered form. They go to manual review; we left
+them unfixed so v2 stays an honest test. The main benchmark's verdicts did not change. CI runs v2 and v1 with OCR
+on every push ([bench/HELDOUT_V2.md](bench/HELDOUT_V2.md)); the scan and photo numbers are on the run page.
 
 **One real safety gap found and fixed.** Running the scanned layouts with no OCR available (the worst case: nothing
 on those pages can be read) produced one unsafe verdict. A scan carried another company's GSTIN, the engine could
