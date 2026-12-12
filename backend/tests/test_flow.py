@@ -148,3 +148,25 @@ def test_registration_rejects_impossible_pan_and_gstin(client, shakti):
     r = client.put("/api/organizations/me", headers=shakti, json={"legalName": "Shakti Enterprises Pvt Ltd",
                                                                   "gstin": "27AAECS1234K1Z5", "category": "MSE"})
     assert r.status_code == 422
+
+
+def test_unreadable_page_blocks_a_profile_only_pass(client, officer, shakti, monkeypatch):
+    """A page nobody could read may hold a contradicting identifier: profile data alone must not pass."""
+    import fitz
+
+    from app.ai import text_extraction
+    from tests.conftest import demo_tender_id
+    monkeypatch.setattr(text_extraction, "_ocr", lambda page: None)  # OCR unavailable
+    doc = fitz.open()
+    page = doc.new_page()
+    pix = fitz.Pixmap(fitz.csGRAY, fitz.IRect(0, 0, 200, 60), False)
+    pix.clear_with(255)
+    page.insert_image(fitz.Rect(56, 56, 256, 116), pixmap=pix)  # an image-only "scan"
+    tender = demo_tender_id(client, officer)
+    bid = client.post(f"/api/tenders/{tender}/simulate", headers=shakti).json()
+    client.post(f"/api/bids/{bid['id']}/documents", headers=shakti,
+                files={"file": ("scan.pdf", doc.tobytes(), "application/pdf")})
+    client.post(f"/api/bids/{bid['id']}/submit", headers=shakti)
+    report = client.get(f"/api/bids/{bid['id']}/report", headers=shakti).json()
+    gst = next(e for e in report["evaluations"] if e["ruleCode"] == "ELG-GST")
+    assert gst["state"] == "MANUAL_REVIEW"

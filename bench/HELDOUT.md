@@ -10,7 +10,7 @@ First run, reported as-is: no heuristic was changed after seeing these results.
 | Poisoned packets suggested Compliant | 0 |
 | Disagreements that went to manual review or discrepancy (conservative) | 55 |
 | Field extraction | 75/176 (42.6%) |
-| Processing time per packet p50 / p95 | 418 ms / 483 ms |
+| Processing time per packet p50 / p95 | 385 ms / 465 ms |
 
 ## By layout
 

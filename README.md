@@ -181,6 +181,15 @@ upload was being rejected.
 | Disagreements, all conservative (manual review) | 55 |
 | Field extraction | 75/176 (42.6%) |
 
+**One real safety gap found and fixed.** Running the scanned layouts with no OCR available (the worst case: nothing
+on those pages can be read) produced one unsafe verdict. A scan carried another company's GSTIN, the engine could
+not read it, verified the bidder's own profile GSTIN against the registry and passed the GST requirement. We added
+a general rule, not a layout tweak: when any page of a bid could not be read reliably (no text layer and no OCR, or
+OCR-only text), an identifier known only from the bidder's profile is flagged `unread_evidence` and the requirement
+goes to manual review with the page list. After the fix, all 40 packets with scans unreadable: 0 unsafe verdicts
+(120/240 agree, every other verdict manual review); the text-layout numbers above did not change, nor did the main
+benchmark's.
+
 On unfamiliar layouts the offline extractor reads far fewer fields, and the engine sends what it cannot read to an
 officer instead of passing it. That is the behaviour a compliance tool needs; extraction coverage is what the
 optional LLM path is for. Scanned and photographed packets need Tesseract; they run in CI (job `heldout-bench`,

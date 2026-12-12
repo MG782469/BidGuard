@@ -81,7 +81,10 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: PGPASSWORD=bidguard_dev psql -h localhost -U bidguard -d bidguard -f ../deploy/postgres-init.sql
       - run: alembic upgrade head
-      - run: python -m pytest -q tests_pg
+      - run: python -m pytest -q tests_pg 2>&1 | tee pg.log; exit ${PIPESTATUS[0]}
+      - if: failure()
+        run: |
+          tail -40 pg.log | python3 -c "import sys;print('::error title=postgres-rls log tail::'+sys.stdin.read()[-3500:].replace('%','%25').replace(chr(13),'').replace(chr(10),'%0A'))"
 
   render-image:
     # Builds the single-service image Render deploys and boots it the way Render does: a postgres:// URL, the
@@ -138,6 +141,9 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng
       - run: pip install -r backend/requirements-dev.txt
       - run: python bench/heldout.py > heldout.log 2>&1 || (tail -50 heldout.log; exit 1)
+      - if: failure()
+        run: |
+          { tail -30 heldout.log; cat bench/HELDOUT.md 2>/dev/null | head -25; } | python3 -c "import sys;print('::error title=heldout log tail::'+sys.stdin.read()[-3500:].replace('%','%25').replace(chr(13),'').replace(chr(10),'%0A'))"
       - name: Results
         run: |
           cat bench/HELDOUT.md >> "$GITHUB_STEP_SUMMARY"
@@ -157,7 +163,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker compose up -d --build
+      - run: docker compose up -d --build 2>&1 | tee compose.log; exit ${PIPESTATUS[0]}
       - name: Wait for the stack
         run: |
           for i in $(seq 1 90); do curl -sf localhost:3000/health && break; sleep 2; done
@@ -167,7 +173,9 @@ jobs:
         shell: pwsh
         run: ./scripts/smoke.ps1 -BaseUrl http://localhost:3000
       - if: failure()
-        run: docker compose logs --tail 80
+        run: |
+          tail -30 compose.log 2>/dev/null | python3 -c "import sys;print('::error title=compose up output::'+sys.stdin.read()[-3500:].replace('%','%25').replace(chr(13),'').replace(chr(10),'%0A'))"
+          { docker compose ps -a; docker compose logs --tail 15 2>&1; } | tail -60 | python3 -c "import sys;print('::error title=compose logs::'+sys.stdin.read()[-3500:].replace('%','%25').replace(chr(13),'').replace(chr(10),'%0A'))"
 
   supply-chain:
     runs-on: ubuntu-latest

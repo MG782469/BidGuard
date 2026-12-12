@@ -26,7 +26,7 @@ _NO_VALUE = {"exists", "verified"}
 SOURCES = {"GST", "MCA", "UDYAM", "EPFO", "DIGILOCKER"}
 
 UNCERTAIN = {"low_confidence", "source_unavailable", "ambiguous_name", "missing", "injection_suspected",
-             "stale_source"}
+             "stale_source", "unread_evidence"}
 
 
 class RuleExpressionError(ValueError):

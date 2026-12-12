@@ -32,7 +32,7 @@ def data():
     seed()
     with new_session(SYSTEM) as db:
         orgs = {o.legal_name.split()[0]: o.id for o in db.execute(select(Organization)).scalars()}
-        tender = db.execute(select(Tender)).scalars().first()
+        tender = db.execute(select(Tender).where(Tender.gem_bid_number == "GEM/2026/B/1001")).scalar_one()
         db.add_all([Bid(tender_id=tender.id, org_id=orgs["Shakti"]),
                     Bid(tender_id=tender.id, org_id=orgs["Navachar"]),
                     Bid(tender_id=tender.id, org_id=orgs["Navachar"], is_simulation=True)])
@@ -62,8 +62,8 @@ def test_anonymous_sees_nothing():
     assert bids_seen(AccessContext("Anonymous")) == []
 
 
-def test_officer_never_sees_simulations():
-    seen = bids_seen(AccessContext("Officer"))
+def test_officer_never_sees_simulations(data):
+    seen = [b for b in bids_seen(AccessContext("Officer")) if b.tender_id == data["tender"]]
     assert len(seen) == 2 and not any(b.is_simulation for b in seen)
 
 

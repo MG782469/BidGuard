@@ -24,7 +24,7 @@ from app.domain import scoring
 from app.domain.matching import FORMATS, gstin_problem, name_similarity, pan_of_gstin
 from app.domain.states import (BidStatus, RequirementState, Role, RuleStatus, SourceCheckStatus, TenderStatus, Tier,
                                check_bid_transition, check_requirement_transition, check_tender_transition)
-from app.models import (Bid, Chunk, Document, ExtractedField, Notification, Organization, RequirementResult, Rule,
+from app.models import (Bid, Chunk, Document, ExtractedField, ExtractionCache, Notification, Organization, RequirementResult, Rule,
                         SourceCache, SourceCheck, Tender, User, utcnow)
 from app.security.crypto import decrypt_text
 from app.services import audit, documents
@@ -277,6 +277,19 @@ def _best_fields(db: Session, bid_id: str) -> tuple[dict[str, ExtractedField], d
     return best, sources
 
 
+def _unreliable_pages(db: Session, docs) -> list[str]:
+    out = []
+    for d in docs:
+        cached = db.get(ExtractionCache, (d.sha256, "text"))
+        if cached is None:
+            continue
+        ocr = set(cached.result.get("ocrPages", []))
+        for number, text in enumerate(cached.result.get("pages", []), start=1):
+            if number in ocr or len(text.strip()) < 20:
+                out.append(f"{d.file_name} p.{number}")
+    return out
+
+
 def build_facts(db: Session, bid: Bid, tender: Tender, org: Organization) -> engine.FactSet:
     docs = {d.id: d for d in db.execute(select(Document).where(Document.bid_id == bid.id)).scalars()}
     values: dict[str, engine.Fact] = {
@@ -310,6 +323,18 @@ def build_facts(db: Session, bid: Bid, tender: Tender, org: Organization) -> eng
                 and doc_fact.value.strip().upper() != profile_value.strip().upper():
             doc_fact.flags.add("discrepancy")
             doc_fact.evidence["note"] = f"Profile has {profile_value}"
+    # Unread evidence: if part of the bid could not be read reliably (a page without a text layer that OCR could not
+    # read, or a page that only OCR read), a document there may carry an identifier that contradicts the profile.
+    # An identifier known only from the profile is then not enough for a pass: an officer looks at those pages.
+    unread = _unreliable_pages(db, docs.values())
+    if unread:
+        for key in _PROFILE_IDS:
+            fact = values.get(key)
+            if fact is not None and fact.evidence.get("kind") == "profile":
+                fact.flags.add("unread_evidence")
+                fact.evidence["note"] = ("Taken from the profile; these pages could not be read reliably: "
+                                         + ", ".join(unread[:5]) + (" ..." if len(unread) > 5 else ""))
+
     gst = values.get("gstin")
     if gst and pan_of_gstin(gst.value.upper()) and pan_of_gstin(gst.value.upper()) != profile_pan.upper():
         gst.flags.add("discrepancy")
