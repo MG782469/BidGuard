@@ -148,6 +148,7 @@ jobs:
         run: |
           cat bench/HELDOUT.md >> "$GITHUB_STEP_SUMMARY"
           cat bench/HELDOUT.md
+          python bench/heldout_notice.py
           python -c "import json;r=json.load(open('bench/out/heldout.json'));assert r['ocr'],'OCR missing';assert r['unsafe_false_pass']==0 and r['poisoned_passed']==0,r"
       - uses: actions/upload-artifact@v4
         if: always()

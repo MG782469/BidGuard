@@ -1,16 +1,16 @@
 name: bidguard
 
-# Full stack: React web (nginx) -> FastAPI -> Celery workers on Redis queues -> PostgreSQL + pgvector, MinIO.
+# Full stack: React web (nginx) -> FastAPI -> Celery workers on Redis queues -> PostgreSQL + pgvector.
 #   docker compose up -d --build      then open http://localhost:3000
 
 x-app-env: &app-env
   BIDGUARD_ENV: development
   DATABASE_URL: postgresql+psycopg://bidguard_app:bidguard_app_dev@postgres:5432/bidguard
   REDIS_URL: redis://redis:6379/0
-  BIDGUARD_STORAGE: s3
-  S3_ENDPOINT: minio:9000
-  S3_ACCESS_KEY: bidguard
-  S3_SECRET_KEY: bidguard_dev_secret
+  # Files are encrypted by the app and stored in PostgreSQL (table stored_objects, System role only), so the API
+  # and every worker share them with no extra service. For S3-compatible storage set BIDGUARD_STORAGE=s3 plus
+  # S3_ENDPOINT, S3_ACCESS_KEY and S3_SECRET_KEY (the public minio/minio image is no longer published).
+  BIDGUARD_STORAGE: db
   BIDGUARD_DATA_DIR: /data
   # Keys: in development the field-encryption key and token signing key are generated once into the shared `keys`
   # volume by the migrate service. In production set BIDGUARD_FIELD_KEY and BIDGUARD_HASH_KEY from a secret store.
@@ -50,21 +50,6 @@ services:
       timeout: 3s
       retries: 20
 
-  minio:
-    image: minio/minio:latest
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: bidguard
-      MINIO_ROOT_PASSWORD: bidguard_dev_secret
-    ports: ["9001:9001"]
-    volumes: [miniodata:/data]
-    networks: [internal]
-    healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-
   migrate:
     build: ./backend
     # Generates the development keys once (before the API and workers start, so they all share them), then migrates.
@@ -86,7 +71,6 @@ services:
     depends_on:
       migrate: {condition: service_completed_successfully}
       redis: {condition: service_healthy}
-      minio: {condition: service_healthy}
 
   # OCR / parsing worker: handles untrusted files, so it sits only on the internal network (no internet egress).
   worker-ocr:
@@ -133,5 +117,4 @@ networks:
 
 volumes:
   pgdata:
-  miniodata:
   keys:

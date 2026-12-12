@@ -29,7 +29,7 @@ Bidders get the same checks as a private pre-flight with a ranked fix list. Offi
 React + TypeScript (Vite, Tailwind) ──► Nginx ──► FastAPI (Pydantic, SQLAlchemy)
                                                    │  OIDC-style RS256 tokens, RBAC, rate limits
                                                    ├─► PostgreSQL 16 + pgvector (row-level security, append-only audit)
-                                                   ├─► MinIO / S3 (files encrypted by the app before upload)
+                                                   ├─► file storage: PostgreSQL or S3 (files encrypted by the app first)
                                                    └─► Redis ──► Celery workers: ocr │ llm │ verify
                                                                   PyMuPDF + Tesseract, LLM gateway, source adapters
 ```
@@ -52,7 +52,6 @@ docker compose up -d --build
 | http://localhost:8080/docs | API (OpenAPI / Swagger UI) |
 | http://localhost:8080/health | Health: database, queue, OCR and LLM status |
 | http://localhost:8080/.well-known/openid-configuration | OIDC discovery and JWKS |
-| http://localhost:9001 | MinIO console |
 
 Compose starts PostgreSQL with pgvector, runs the Alembic migration as the schema owner, then starts the API and
 three Celery workers as `bidguard_app`, a role that owns nothing and cannot bypass row-level security. The OCR
@@ -248,7 +247,7 @@ called at all.
 **Open source.** Backend: FastAPI, Starlette, Pydantic, SQLAlchemy, Alembic, psycopg, pgvector, Celery, redis-py,
 MinIO SDK, PyJWT, cryptography, PyMuPDF, pytesseract and Tesseract, Pillow, the Anthropic Python SDK, uvicorn,
 pytest, httpx. Frontend: React, React Router, TanStack Query, Vite, Tailwind CSS, lucide-react, pdf.js, Vitest,
-Testing Library. Infrastructure: PostgreSQL, pgvector, Redis, MinIO, Nginx, Docker. Each is used under its own
+Testing Library. Infrastructure: PostgreSQL, pgvector, Redis, Nginx, Docker (optional S3-compatible storage through the MinIO SDK). Each is used under its own
 licence; see `backend/requirements.txt` and `frontend/package.json` for versions.
 
 ## Repository layout

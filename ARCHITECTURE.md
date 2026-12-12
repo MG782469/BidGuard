@@ -25,7 +25,7 @@ flowchart LR
   W -->|HTTPS, Bearer JWT| N[Nginx]
   N --> A[FastAPI API<br/>auth, RBAC, rate limits,<br/>validation, DTOs]
   A -->|SQL as bidguard_app<br/>RLS context per transaction| P[(PostgreSQL 16<br/>+ pgvector)]
-  A -->|encrypted objects| S[(MinIO / S3)]
+  A -->|encrypted objects| S[(PostgreSQL stored_objects<br/>or S3-compatible)]
   A -->|enqueue chain| R[(Redis)]
   R --> O[worker-ocr<br/>PyMuPDF, Tesseract<br/>internal network only]
   R --> L[worker-llm<br/>LLM gateway<br/>only egress to model]
