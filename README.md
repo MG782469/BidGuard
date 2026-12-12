@@ -10,8 +10,8 @@ cancelled two weeks before the bid due date. BidGuard separates **matching** fro
 1. **AI drafts, the officer approves.** The tender PDF becomes a checklist of machine-checkable requirements, each
    with the source clause and page. Nothing is published until an officer approves every requirement.
 2. **Evidence is verified, not just read.** Bidder documents go through text extraction (OCR for scans), entity
-   resolution on GSTIN/PAN/CIN/Udyam/EPFO and legal name, and a cross-check against source adapters (mocked
-   GST, MCA, Udyam and EPFO registries) behind a circuit breaker and a timestamped cache.
+   resolution on GSTIN/PAN/CIN/Udyam/EPFO and legal name, and a cross-check against source adapters (GST can
+   call a real authorised provider; MCA, Udyam and EPFO are mocked) behind a circuit breaker and a timestamped cache.
 3. **Deterministic rules decide, as of the bid due date.** A small rule language is evaluated by plain Python code
    with three-valued logic. Registry status is read from its history on the due date, not today.
 4. **Five states, never a silent pass.** Every requirement ends as `VERIFIED`, `NON_COMPLIANT`, `DISCREPANCY`,
@@ -80,6 +80,20 @@ npm run dev                                              # http://localhost:5173
 (the API also serves the React app, so there is one URL) and one free PostgreSQL database. In the Render
 dashboard: **New → Blueprint**, pick this repository, **Apply**. Migrations run on every start.
 
+**Live GST verification** (optional): get an API key from a GST verification provider, then add in the Render
+dashboard (Environment):
+
+| Setting | Value |
+|---|---|
+| `GST_PROVIDER_URL` | the provider's GSTIN lookup URL with `{gstin}` in it, e.g. `https://api.provider.example/gst/{gstin}` |
+| `GST_PROVIDER_KEY` | your API key (only here, never in the repository) |
+| `GST_PROVIDER_KEY_HEADER` | header for the key if not `x-api-key`; `Authorization` sends `Bearer <key>` |
+
+The seeded demo GSTINs are invented, so they keep answering from the mock (`GST_DEMO_MOCKS=true`, the default) and
+the demo stories still work; a bidder who registers with a real GSTIN is checked live. `/health` shows which
+sources are live. The adapter reads the GSTN "search taxpayer" fields most providers return (`lgnm`, `sts`, `rgdt`,
+`cxdt`); a provider with a different shape needs only a change to its `_taxpayer` mapping.
+
 Free-tier notes: the service sleeps after 15 minutes idle and the first request then takes about a minute; the
 free database expires after 30 days; after a restart, users log in again. Uploaded files are stored encrypted in
 PostgreSQL because free services have no persistent disk. The CI job `render-image` builds and boots this exact
@@ -139,7 +153,7 @@ decides a requirement.
 
 | Suite | Command | Result on our machine |
 |---|---|---|
-| Backend: rule engine, end-to-end API flow, security suite, hosting | `cd backend && .venv/Scripts/python -m pytest -q` | 49 passed |
+| Backend: rule engine, end-to-end API flow, security suite, hosting | `cd backend && .venv/Scripts/python -m pytest -q` | 60 passed |
 | PostgreSQL: RLS as the app role, append-only audit, pgvector copilot | `pytest tests_pg` against Postgres (CI job `postgres-rls`) | runs in CI; skipped locally without Postgres |
 | Frontend: components and API client | `cd frontend && npx vitest run` | 9 passed |
 | Smoke test against the running stack | `scripts/smoke.ps1` | passed; also in CI against the full `docker compose` stack (job `compose-stack`) |
@@ -293,8 +307,13 @@ We kept to the deck and are open about the few places we did not:
 - **Document parsing** uses PyMuPDF and Tesseract. We did not add pdfplumber or PaddleOCR.
 - **Identity**: the API is its own OIDC-style issuer (RS256, discovery document, JWKS). An external OIDC provider
   can be configured with `OIDC_ISSUER`; we have not tested one end to end.
-- **Source adapters are mocks** with realistic status histories. No real GSTN, MCA21, Udyam or EPFO access: those
-  APIs need government or GSP onboarding. Everything that can be checked without them is real: GSTIN check digit,
+- **GST can be verified live; the other registries are mocks.** The official GST portal's search sits behind a
+  CAPTCHA, so automated checks go through an authorised provider (a GSP or KYC API vendor). The live adapter
+  ([backend/app/adapters/gst_provider.py](backend/app/adapters/gst_provider.py)) is written and tested against a
+  fake provider (11 tests: field mapping, cancelled-on-date history, wrong-GSTIN answers, rejected keys, outages,
+  and the full bid flow); it switches on with two settings, shown below. Anything it cannot interpret is
+  `MANUAL_REVIEW`, never a pass. The public demo runs without a provider key, so it uses the mock registry. MCA21,
+  Udyam and EPFO need government or GSP onboarding and are mocks with realistic status histories. Everything that can be checked without them is real: GSTIN check digit,
   state code and PAN holder type are validated offline with the GSTN algorithm before any registry call, so an
   altered or mistyped GSTIN never reaches "verified". A real adapter implements one method
   (`SourceAdapter.lookup` in `app/adapters/sources.py`) and inherits the circuit breaker, cache and as-of logic.
@@ -327,7 +346,7 @@ backend/
   app/api/          FastAPI routers and DTOs (auth + OIDC, tenders, bids, copilot, org, audit, admin)
   app/domain/       states and transitions, rule language and engine, matching, scoring and exemptions
   app/ai/           text extraction and OCR, heuristic and LLM extraction, LLM gateway, embeddings
-  app/adapters/     source adapters (mock registries), circuit breaker
+  app/adapters/     source adapters (mock registries, live GST provider), circuit breaker
   app/services/     pipeline stages, audit chain, storage, documents, copilot
   app/security/     tokens, passwords, crypto, uploads, redaction, injection signals, rate limits, RBAC
   app/workers/      Celery app and queues

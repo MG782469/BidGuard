@@ -68,6 +68,16 @@ class Settings:
     name_match_reject: float = field(default_factory=lambda: float(os.getenv("NAME_MATCH_REJECT", "0.6")))
     source_latency_ms: int = field(default_factory=lambda: int(os.getenv("MOCK_SOURCE_LATENCY_MS", "0")))
 
+    # Live GSTIN verification through an authorised provider (app/adapters/gst_provider.py). Both URL and key must
+    # be set; otherwise the GST source uses the mock registry.
+    gst_provider_url: str = field(default_factory=lambda: os.getenv("GST_PROVIDER_URL", ""))
+    gst_provider_key: str = field(default_factory=lambda: os.getenv("GST_PROVIDER_KEY", ""))
+    gst_provider_key_header: str = field(default_factory=lambda: os.getenv("GST_PROVIDER_KEY_HEADER", "x-api-key"))
+    gst_provider_timeout_s: float = field(default_factory=lambda: float(os.getenv("GST_PROVIDER_TIMEOUT_S", "8")))
+    # With a live provider, the seeded demo GSTINs (made up, so unknown to the real registry) still answer from the
+    # mock, so the demo stories keep working while any real GSTIN goes to the provider. Set false in production.
+    gst_demo_mocks: bool = field(default_factory=lambda: os.getenv("GST_DEMO_MOCKS", "true").lower() == "true")
+
     # Upload controls.
     max_upload_mb: int = field(default_factory=lambda: int(os.getenv("MAX_UPLOAD_MB", "15")))
     clamav_host: str | None = field(default_factory=lambda: os.getenv("CLAMAV_HOST") or None)

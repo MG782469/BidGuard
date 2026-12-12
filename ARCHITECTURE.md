@@ -33,7 +33,7 @@ flowchart LR
   O --> P
   L --> P
   V --> P
-  V --> G[Mock GST / MCA /<br/>Udyam / EPFO adapters]
+  V --> G[GST: live provider or mock<br/>MCA / Udyam / EPFO: mock]
 ```
 
 | Component | Responsibility | Code |
@@ -248,7 +248,7 @@ record. `GET /api/audit/verify` recomputes the chain and reports the first broke
 
 | Pattern | Use |
 |---|---|
-| Adapter | Source integrations behind `SourceAdapter`; mocks today, real APIs later without touching the engine |
+| Adapter | Source integrations behind `SourceAdapter`: a live GST provider adapter (`gst_provider.py`, on by settings) and mock registries; real APIs plug in without touching the engine |
 | Pipeline / chain of responsibility | Idempotent stages chained on queues |
 | State machine | Tender, bid and requirement transitions with explicit allowed moves |
 | Specification + interpreter | The rule language and its evaluator |
@@ -267,7 +267,8 @@ record. `GET /api/audit/verify` recomputes the chain and reports the first broke
 
 ## 9. Known limitations
 
-- Registry adapters are mocks with realistic histories. Real GSTN/MCA21/Udyam/EPFO access needs authorised APIs.
+- GST has a live provider adapter, tested against a fake provider; the public demo runs it on the mock because it
+  has no provider key. MCA21, Udyam and EPFO are mocks with realistic histories; they need authorised APIs.
 - Offline extraction is heuristic. It misses phrasing like "supplying since 2019" (the benchmark counts these;
   they land in `MANUAL_REVIEW`). The LLM path handles more phrasing but has not been benchmarked yet.
 - Signature detection checks for a signature field, not certificate validity.

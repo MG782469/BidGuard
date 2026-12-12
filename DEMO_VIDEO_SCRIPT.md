@@ -22,5 +22,5 @@ Tips: keep the mouse slow, zoom the browser to 110–125%, cut waiting time in e
 
 Likely judge questions, one line each:
 - "Does the officer still read everything?" No: on unseen documents 94% of verdicts are final; only the rest (6%) go to manual review, each with the page that needs a look.
-- "Are the registries real?" Mock adapters with real status histories behind one interface; swapping in the GSTN or MCA API changes the adapter, not the engine.
+- "Are the registries real?" GST has a live provider adapter, written and tested; it switches on with a provider key (the official portal has a CAPTCHA, so real systems use a GSP). The demo runs on mocks with real status histories; MCA, Udyam and EPFO plug in the same way.
 - "What does the AI decide?" Nothing. It drafts rules and fills descriptive fields; verdicts come from the rule engine and the officer.

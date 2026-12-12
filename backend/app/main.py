@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.adapters import sources
 from app.ai import gateway
 from app.ai.text_extraction import tesseract_available
 from app.api import auth, bids, misc, tenders
@@ -79,7 +80,7 @@ for router in (auth.router, auth.users_router, auth.oidc_router, tenders.router,
 def health() -> dict:
     return {"status": "ok", "llm": gateway.enabled(), "llmModel": settings.llm_model or None,
             "ocr": tesseract_available(), "queue": settings.queue_enabled,
-            "database": "postgresql" if settings.is_postgres else "sqlite"}
+            "database": "postgresql" if settings.is_postgres else "sqlite", "sources": sources.source_modes()}
 
 
 # Single-service deployments (e.g. Render): serve the built React app from the API, with client-side routing.

@@ -1,7 +1,8 @@
 """Source adapters (GST, MCA, Udyam, EPFO) behind one interface, with a circuit breaker and a timestamped cache.
 
-The prototype uses deterministic mock registries. A real deployment swaps `MockRegistryAdapter` for an adapter
-that calls an authorised channel (API Setu, a GSP, MCA21 V3) without touching the verification or rule code.
+By default every source is a deterministic mock registry. GST can call a real authorised provider instead
+(app/adapters/gst_provider.py, switched on by GST_PROVIDER_URL and GST_PROVIDER_KEY); MCA, Udyam and EPFO follow
+the same interface, so they swap the same way without touching the verification or rule code.
 Each record carries a status history, so the rule engine can ask "what was the status on the bid due date?".
 """
 
@@ -150,6 +151,22 @@ class CircuitBreaker:
 
 
 ADAPTERS: dict[str, SourceAdapter] = {n: MockRegistryAdapter(n) for n in ("GST", "MCA", "Udyam", "EPFO")}
+
+
+def _use_live_gst() -> None:
+    from app.adapters.gst_provider import from_settings  # imported here: gst_provider imports this module
+
+    live = from_settings()
+    if live is not None:
+        ADAPTERS["GST"] = live
+
+
+_use_live_gst()
+
+
+def source_modes() -> dict[str, str]:
+    """Which sources are live and which are mocked, for the health endpoint and the UI."""
+    return {n: ("mock" if isinstance(a, MockRegistryAdapter) else "live") for n, a in ADAPTERS.items()}
 BREAKERS: dict[str, CircuitBreaker] = {n.upper(): CircuitBreaker() for n in ADAPTERS}
 
 
