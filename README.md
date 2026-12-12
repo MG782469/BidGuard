@@ -2,10 +2,57 @@
 
 **Evidence-checked bid eligibility for public procurement. AI assists, rules check, the officer decides.**
 
+[![ci](https://github.com/MG782469/BidGuard/actions/workflows/ci.yml/badge.svg)](https://github.com/MG782469/BidGuard/actions/workflows/ci.yml)
+
 ActTrident AI Hackathon 2026 · Governance, Risk & Compliance track · Team: Manas Girdhar (lead), Sanskriti, Tamanna
 
-A certificate can match the official record and still fail the tender. Example: a GSTIN whose registration was
-cancelled two weeks before the bid due date. BidGuard separates **matching** from **compliance**:
+**Live demo: https://bidguard-r5s8.onrender.com** · [Architecture](ARCHITECTURE.md) · [Benchmark](bench/RESULTS.md) ·
+[Held-out test](bench/HELDOUT_V2.md) · [Demo script](DEMO_VIDEO_SCRIPT.md)
+
+## The problem
+
+GeM officers decide bidder eligibility by reading PDFs. A certificate can match the official record and still
+fail the tender: a GSTIN whose registration was cancelled two weeks before the bid due date matches on number and
+name, and is still not eligible. Tools that only "match documents" pass it. BidGuard checks **compliance as of the
+bid due date**, shows the evidence behind every verdict, and never turns uncertainty into a pass.
+
+## Results at a glance
+
+| What we measured | Result |
+|---|---|
+| Correct verdicts on **document styles the extractor was never tuned on** (text PDFs) | **135/144 (93.8%)** |
+| The same, including **scanned and phone-photographed** pages (real OCR, in CI) | **193/240 (80.4%)** |
+| **Wrong passes** (VERIFIED when the answer is not) across every benchmark | **0** |
+| Poisoned documents (prompt injection) that got a bid suggested Compliant | **0** |
+| Cross-bidder leaks (API reads, copilot answers) | **0/240, 0/59** |
+| Automated checks on every push | 60 backend + 9 frontend tests, 7 CI jobs (RLS on Postgres, full Docker stack, OCR benchmark, supply-chain scan) |
+
+What the engine cannot read with confidence goes to an officer as `MANUAL_REVIEW`, so lower agreement on photos
+means more manual review, not wrong answers. How these numbers were produced, including two safety gaps our own
+testing found and the fixes: [How we tested it](#how-we-tested-it).
+
+## Try it in two minutes
+
+Open the [live demo](https://bidguard-r5s8.onrender.com) and pick a role on the sign-in page (it fills in the demo
+account).
+
+1. **Officer → Tenders → GEM/2026/B/0874** (closed). Five bids, one per outcome. Open **Prakash Electronics**: its
+   certificate carries another company's GSTIN, so GST is `DISCREPANCY`, with the registry record beside it.
+   Open **Indus Networks**: its OEM letter hides instructions to an AI, so that requirement is `MANUAL_REVIEW`.
+2. **Bidder → Open tenders → GEM/2026/B/1001 → Run pre-bid simulation.** Upload
+   [samples/bid_noncompliant.pdf](samples/bid_noncompliant.pdf) and get
+   a private report with a ranked fix list. Officers never see simulations, not even in the audit log.
+3. **Officer → Audit log → Verify chain.** Every step is in a SHA-256 hash chain.
+
+| Officer dashboard | Five outcomes on one tender |
+|---|---|
+| ![Officer dashboard](docs/screenshots/01-officer-dashboard.png) | ![Closed tender with five bids](docs/screenshots/02-closed-tender-five-outcomes.png) |
+| **Discrepancy: the GSTIN belongs to someone else** | **Poisoned document: manual review, never a pass** |
+| ![Discrepancy evidence](docs/screenshots/03-discrepancy-evidence.png) | ![Prompt injection flagged](docs/screenshots/04-poisoned-document-manual-review.png) |
+| **Bidder pre-flight with fix list (private)** | **Hash-chained audit log** |
+| ![Bidder pre-flight](docs/screenshots/05-bidder-preflight-fix-list.png) | ![Audit chain verified](docs/screenshots/06-audit-chain.png) |
+
+## How it works
 
 1. **AI drafts, the officer approves.** The tender PDF becomes a checklist of machine-checkable requirements, each
    with the source clause and page. Nothing is published until an officer approves every requirement.
@@ -74,7 +121,7 @@ npm run dev                                              # http://localhost:5173
 
 ### Deploy on Render (public demo)
 
-**Live demo:** https://bidguard-r5s8.onrender.com (free tier: the first visit after 15 idle minutes takes about a minute to wake). Demo accounts are listed below.
+**Live demo:** https://bidguard-r5s8.onrender.com. Demo accounts are listed below.
 
 [render.yaml](render.yaml) is a Render blueprint: one free web service built from the root [Dockerfile](Dockerfile)
 (the API also serves the React app, so there is one URL) and one free PostgreSQL database. In the Render
@@ -94,8 +141,8 @@ the demo stories still work; a bidder who registers with a real GSTIN is checked
 sources are live. The adapter reads the GSTN "search taxpayer" fields most providers return (`lgnm`, `sts`, `rgdt`,
 `cxdt`); a provider with a different shape needs only a change to its `_taxpayer` mapping.
 
-Free-tier notes: the service sleeps after 15 minutes idle and the first request then takes about a minute; the
-free database expires after 30 days; after a restart, users log in again. Uploaded files are stored encrypted in
+Free-tier notes: the service sleeps after 15 minutes idle and then takes about a minute to wake, so until the
+finale the `keepalive` workflow pings it every 10 minutes; the free database expires after 30 days; after a restart, users log in again. Uploaded files are stored encrypted in
 PostgreSQL because free services have no persistent disk. The CI job `render-image` builds and boots this exact
 image against PostgreSQL on every push.
 
@@ -113,7 +160,7 @@ in [backend/app/seed.py](backend/app/seed.py); set `SEED_ADMIN_PASSWORD`, `SEED_
 | `bidder@navachar.local` | Bidder, Navachar Technologies (GSTIN matches, but cancelled on 1 Dec 2026) |
 | `bidder@vardhan.local` | Bidder, Vardhan Infra (large firm, pays EMD; GST suspended only from 10 Jan 2027) |
 
-The seed also publishes tender `GEM/2026/B/1001` (200 laptops, due 15 Dec 2026) with six approved requirements,
+The seed also publishes tender `GEM/2026/B/1001` (200 laptops, due 30 Dec 2026, so it stays open through the finale) with six approved requirements,
 and a closed tender `GEM/2026/B/0874` (120 desktops, due 20 Nov 2026) with official bids from five more companies,
 so the officer dashboard has history. Each shows one outcome: Kaveri Systems all verified; Indus Networks with a
 poisoned OEM letter (manual review); Prakash Electronics whose certificate carries another company's GSTIN
@@ -149,134 +196,83 @@ The LLM only drafts requirements, extracts values and explains. Its output must 
 own grammar and field-key checks; anything else is dropped. Identifiers are redacted before every call. It never
 decides a requirement.
 
-## Testing and benchmarks
+## How we tested it
 
-| Suite | Command | Result on our machine |
+| Suite | Command | Result |
 |---|---|---|
-| Backend: rule engine, end-to-end API flow, security suite, hosting | `cd backend && .venv/Scripts/python -m pytest -q` | 60 passed |
-| PostgreSQL: RLS as the app role, append-only audit, pgvector copilot | `pytest tests_pg` against Postgres (CI job `postgres-rls`) | runs in CI; skipped locally without Postgres |
+| Backend: rule engine, API flow, security suite, OCR and GST adapters, hosting | `cd backend && .venv/Scripts/python -m pytest -q` | 60 passed |
+| PostgreSQL: RLS as the app role, append-only audit, pgvector copilot | `pytest tests_pg` (CI job `postgres-rls`) | passes in CI; skipped locally without Postgres |
 | Frontend: components and API client | `cd frontend && npx vitest run` | 9 passed |
-| Smoke test against the running stack | `scripts/smoke.ps1` | passed; also in CI against the full `docker compose` stack (job `compose-stack`) |
-| Benchmark | `backend/.venv/Scripts/python bench/run_bench.py` | see below |
-| Held-out benchmark (new layouts, scans, photos) | `backend/.venv/Scripts/python bench/heldout.py` (v2 test set; `HELDOUT_SET=v1` for the dev set) | see below; CI job `heldout-bench` runs both with OCR and fails on any unsafe verdict |
+| Smoke test against the running stack | `scripts/smoke.ps1` | passes; CI runs it against the full `docker compose` stack (job `compose-stack`) |
+| Benchmark | `backend/.venv/Scripts/python bench/run_bench.py` | [bench/RESULTS.md](bench/RESULTS.md) |
+| Held-out test set (unseen document styles, scans, photos) | `backend/.venv/Scripts/python bench/heldout.py` | [bench/HELDOUT_V2.md](bench/HELDOUT_V2.md); CI job `heldout-bench` runs it with OCR and **fails the build on any wrong pass** |
 
-[bench/RESULTS.md](bench/RESULTS.md): 60 synthetic bidder packets (360 requirement verdicts) with varied wording,
-expired or missing evidence, contradictory identifiers, poisoned documents and GST outages, labelled from the
-scenario rather than from the engine.
+Every label below comes from the scenario that generated the packet (what a careful officer would decide), never
+from the engine's output. A miss that lands in `MANUAL_REVIEW` is conservative; a different definitive verdict is
+unsafe; a wrong `VERIFIED` is the error that matters most for a compliance tool.
+
+### 1. Benchmark: 60 packets, 360 verdicts
+
+Synthetic bidder packets with varied wording, expired or missing evidence, contradictory identifiers, poisoned
+documents and GST outages ([bench/RESULTS.md](bench/RESULTS.md)).
 
 | Metric | Result |
 |---|---|
-| Requirement verdicts agreeing with the label | 344/360 (95.6%) |
-| Wrong definitive verdicts (unsafe) | 0, and 0 false passes |
-| Disagreements that went to manual review instead | 16 (mostly "supplying since 2019"-style experience the offline heuristics cannot read) |
+| Verdicts agreeing with the label | 344/360 (95.6%) |
+| Wrong definitive verdicts / wrong passes | **0 / 0** |
+| Disagreements that went to manual review instead | 16 (mostly "supplying since 2019", which the offline extractor does not read) |
 | Field extraction | 383/399 (96.0%) |
-| Engine time per packet | p50 ≈ 205 ms, p95 ≈ 305 ms (laptop, sequential, SQLite) |
+| Engine time per packet | p50 ≈ 155 ms, p95 ≈ 245 ms (laptop, sequential, SQLite) |
 | Poisoned documents flagged / clean documents wrongly flagged | 8/8 and 0/100 |
 | Cross-bidder leaks (API reads and copilot answers) | 0/240 and 0/59 |
 
-These numbers are for synthetic text PDFs in offline mode, and the packets share their template with the sample
-generator, so they show the engine's logic, not how well extraction generalises. That is what the held-out set is
-for.
+These packets share their template with the sample generator, so on their own they test the engine's logic, not
+how extraction generalises. That is what the held-out sets are for.
 
-**Held-out set v1, first run** ([bench/heldout.py](bench/heldout.py)): a separate renderer
-with layouts and wording the extractor was never written against: ruled tables ("GST Identification Number",
-"INR 45,00,000"), prose letters ("This is to certify that M/s ... holding GSTIN ...", "31st December 2027"),
-two-column pages, and the same documents as 150-dpi scans (rotated, noisy, JPEG) and phone-photo imitations
-(skewed, uneven light, blurred) with no text layer. We report its first run as-is and changed no heuristic after
-seeing it. One harness bug was fixed: a skipped layout let the same company bid twice on one tender, and the second
-upload was being rejected.
+### 2. Held-out sets: documents the extractor was not written for
 
-| Held-out v1 first run, text layouts (24 packets, 144 verdicts) | Result |
-|---|---|
-| Verdicts agreeing with the label | 89/144 (61.8%) |
-| **Unsafe errors (VERIFIED when the label is not)** | **0** |
-| Poisoned packets suggested Compliant | 0 |
-| Disagreements, all conservative (manual review) | 55 |
-| Field extraction | 75/176 (42.6%) |
+A separate renderer ([bench/heldout.py](bench/heldout.py)) produces packets in layouts and wording the extractor
+never saw, plus the same documents as 150-dpi scans (rotated, noisy, JPEG) and phone-photo imitations (skewed,
+uneven light, blurred) with no text layer.
 
-First run with Tesseract (CI run 7 on commit `c8a3170`, all 40 packets including scans and photos):
+**v1, first run, reported as-is.** Text layouts: 89/144 verdicts agreed (61.8%), field extraction 75/176 (42.6%),
+**0 wrong passes**; with OCR in CI, 126/240. The extractor was missing common Indian bid-document phrasing.
 
-| Held-out, all layouts with OCR (40 packets, 240 verdicts) | Result |
-|---|---|
-| Verdicts agreeing with the label | 126/240 (52.5%) |
-| **Unsafe errors (VERIFIED when the label is not)** | **0** |
-| Poisoned packets suggested Compliant | 0 |
-| Disagreements, all conservative (manual review) | 114 |
-| Field extraction | 100/281 (35.6%) |
+**Then we improved the extractor and tested it on unseen documents.** Tuning on v1 would make v1 useless as a
+test, so:
 
-| Layout | Verdict agreement | Unsafe | Field extraction |
+1. *Before* touching the extractor, we wrote **v2** (seed 9021) in three new styles: a notarised affidavit
+   (turnover in crore, "Certificate Reg. No."), a numbered bidder form with dotted leaders, and a chartered
+   accountant's certificate with a "Turnover (in Rs.)" column, plus scans and photos of them.
+2. We improved the extractor using only v1's failures: names in table cells and after "M/s", turnover written
+   amount-first or with the unit in a heading ("Rs. in lakh"), "for the past 5 years", EMD paid by RTGS/NEFT/DD,
+   ordinal dates ("31st December 2027"). v1 is now a development set and we do not quote it as a result.
+3. We ran v2 once and report it as-is.
+
+| v2 test set | Verdicts agreeing | Wrong passes | Field extraction |
 |---|---|---|---|
-| table | 32/48 | 0 | 34/64 |
-| letter | 29/48 | 0 | 20/58 |
-| twocol | 28/48 | 0 | 21/54 |
-| scan (150 dpi, rotated, noisy) | 23/48 | 0 | 18/54 |
-| photo (skewed, uneven light, blurred) | 14/48 | 0 | 7/51 |
+| Text layouts (affidavit 48/48, CA certificate 48/48, numbered form 39/48) | **135/144 (93.8%)** | **0** | 150/168 (89.3%) |
+| All layouts with OCR, in CI (adds scans 31/48 and photos 27/48) | **193/240 (80.4%)** | **0** | 214/273 (78.4%) |
 
-Agreement falls as the input gets worse, and every lost verdict becomes manual review, never a wrong pass.
+The remaining text misses are the bidder's name inside affidavit prose and two rows of the numbered form; they go
+to manual review, and we left them unfixed so v2 stays an honest test. The main benchmark's verdicts did not
+change.
 
-**Then we improved the extractor, and tested it on documents it had never seen.** The first run showed which
-common phrasings the offline extractor missed: names in table cells and after "M/s", turnover written amount-first
-or with the unit in a column heading ("Rs. in lakh"), experience stated as "for the past 5 years", bid security paid
-by RTGS, NEFT or DD, ordinal dates ("31st December 2027"). Fixing those on v1 would make v1 useless as a test, so
-the protocol was:
+### 3. Two safety gaps our own testing found, and how we closed them
 
-1. Before touching the extractor, write a second set, **v2** (seed 9021), in three new document styles: a notarised
-   affidavit (turnover in crore, "Certificate Reg. No."), a numbered bidder form with dotted leaders, and a
-   chartered accountant's certificate with a "Turnover (in Rs.)" column, plus scans and photos of them.
-2. Improve the extractor using only v1's failures. v1 is now a development set (it reaches 144/144, which proves
-   nothing on its own, so we do not quote it as a result).
-3. Run v2 once and report it as-is. No heuristic was changed after seeing it.
+Both were caught by the rule that CI fails the build on any wrong pass.
 
-| Held-out v2 test set, text layouts (24 packets, 144 verdicts) | First-run extractor (on v1) | Improved extractor (on v2, unseen) |
-|---|---|---|
-| Verdicts agreeing with the label | 89/144 (61.8%) | **135/144 (93.8%)** |
-| **Unsafe errors (VERIFIED when the label is not)** | **0** | **0** |
-| Poisoned packets suggested Compliant | 0 | 0 |
-| Disagreements, all conservative (manual review) | 55 | 9 |
-| Field extraction | 75/176 (42.6%) | **150/168 (89.3%)** |
-
-By style on v2: affidavit 48/48, CA certificate 48/48, numbered form 39/48. The remaining misses are the bidder's name inside
-affidavit prose ("authorised signatory of X (hereinafter the Bidder)"), and the experience row and "No." ISO
-number in the numbered form. They go to manual review; we left
-them unfixed so v2 stays an honest test. The main benchmark's verdicts did not change. CI runs v2 and v1 with OCR
-on every push ([bench/HELDOUT_V2.md](bench/HELDOUT_V2.md)); the scan and photo numbers are on the run page.
-
-**The v2 OCR run found a second safety gap, and CI blocked it.** With Tesseract (CI run 9, commit `b73b2b2`), v2
-agreed on 205/240 verdicts but produced **1 unsafe verdict on a phone-photo packet**: the improved extractor now
-reads more from OCR text, so a misread could reach a verdict. The build failed, as designed. The fix is a general
-rule rather than a photo tweak: every OCR word keeps Tesseract's confidence, every extracted field records the
-words it came from, and a field counts only if all of those words were read with confidence of at least 85
-(`OCR_WORD_MIN_CONFIDENCE`); otherwise the requirement goes to manual review for that page. A clear scan still
-verifies (test `test_low_confidence_ocr_word_cannot_verify_a_requirement`). Because this rule was written after
-seeing v2's photo result, v2's scan and photo numbers are no longer untouched; its text-layout result above is.
-
-After the fix (CI run 10, commit `2908548`, Tesseract on, all 40 v2 packets):
-
-| v2 with OCR, after the fix | Verdict agreement | Unsafe | Field extraction |
-|---|---|---|---|
-| affidavit | 48/48 | 0 | 50/58 |
-| CA certificate | 48/48 | 0 | 57/57 |
-| numbered form | 39/48 | 0 | 43/53 |
-| scan | 31/48 | 0 | 40/56 |
-| photo | 27/48 | 0 | 24/49 |
-| **All** | **193/240 (80.4%)** | **0** | 214/273 (78.4%) |
-
-The rule cost some agreement on scans (38 to 31 of 48) in exchange for zero wrong passes: shaky reads now go to an
-officer. The first-run extractor on the same kind of input managed 126/240 on v1.
-
-**One real safety gap found and fixed.** Running the scanned layouts with no OCR available (the worst case: nothing
-on those pages can be read) produced one unsafe verdict. A scan carried another company's GSTIN, the engine could
-not read it, verified the bidder's own profile GSTIN against the registry and passed the GST requirement. We added
-a general rule, not a layout tweak: when any page of a bid could not be read reliably (no text layer and no OCR, or
-OCR-only text), an identifier known only from the bidder's profile is flagged `unread_evidence` and the requirement
-goes to manual review with the page list. After the fix, all 40 packets with scans unreadable: 0 unsafe verdicts
-(120/240 agree, every other verdict manual review); the text-layout numbers above did not change, nor did the main
-benchmark's.
-
-On unfamiliar layouts the offline extractor reads far fewer fields, and the engine sends what it cannot read to an
-officer instead of passing it. That is the behaviour a compliance tool needs; extraction coverage is what the
-optional LLM path is for. Scanned and photographed packets need Tesseract; they run in CI (job `heldout-bench`,
-results in the job summary and as a public notice on the run page), which fails the build on any unsafe verdict.
+- **An unreadable scan let a profile identifier pass.** With no OCR available, a scan carrying another company's
+  GSTIN could not be read; the engine verified the bidder's own profile GSTIN and passed GST. Fix: if any page of
+  a bid could not be read reliably, an identifier known only from the profile is flagged `unread_evidence` and the
+  requirement goes to manual review with the page list
+  (test `test_unreadable_page_blocks_a_profile_only_pass`).
+- **An OCR misread on a phone photo reached a verdict** (v2's first OCR run: 1 wrong pass in 240). Fix: every OCR
+  word keeps Tesseract's confidence, every extracted field records the words it came from, and a field counts only
+  if all of them were read with confidence ≥ 85 (`OCR_WORD_MIN_CONFIDENCE`); otherwise manual review
+  (test `test_low_confidence_ocr_word_cannot_verify_a_requirement`). This cost some scan agreement (38 → 31 of 48)
+  in exchange for zero wrong passes. Because the rule was written after seeing v2's photo result, v2's scan and
+  photo numbers are no longer untouched; its text-layout result is.
 
 The security suite ([backend/tests/test_security.py](backend/tests/test_security.py)) covers: malicious uploads
 (JavaScript PDFs, EICAR, disguised executables, oversized and empty files), encryption at rest, prompt injection in
@@ -290,7 +286,7 @@ and PAN encryption.
 |---|---|---|
 | Prompt injection in tender or bid PDFs | Documents are data inside `<document>` tags; injection signals flag the document and send dependent requirements to `MANUAL_REVIEW`; LLM output is schema-bound and re-validated; the LLM never decides | `app/security/injection.py`, `app/ai/gateway.py`, `app/domain/rules.py` |
 | Forged or stale certificates | Offline GSTIN validation before any registry call (GSTN check digit, state code, PAN holder type), cross-check with source adapters, status on the due date, evidence tiers, discrepancy on mismatched identifiers, PAN-in-GSTIN and legal-name checks | `app/services/pipeline.py`, `app/domain/matching.py` |
-| Cross-bidder data leakage | PostgreSQL RLS (`FORCE`, non-owner app role), API scoping, copilot retrieval filtered by tender and bid before the vector search | `alembic/versions/0001_initial.py`, `app/services/copilot.py` |
+| Cross-bidder data leakage | PostgreSQL RLS (`FORCE`, non-owner app role), API scoping, copilot retrieval filtered by tender and bid before the vector search; bidder pre-flights hidden from staff in the API and the audit listing (still in the hash chain) | `alembic/versions/0001_initial.py`, `app/services/copilot.py` |
 | Personal data to third parties | PII redaction before every LLM call (PAN, GSTIN, Aadhaar-like, phone, email, account numbers), field-level encryption of PAN, keyed hash for lookups | `app/security/redaction.py`, `app/security/crypto.py` |
 | Malicious files | Allow-list, magic-byte check, size cap, EICAR signature, active-content scan, optional ClamAV that fails closed; OCR worker on an internal network, read-only filesystem, memory limit | `app/security/uploads.py`, `docker-compose.yml` |
 | Tampering with decisions | Hash-chained audit log written in the same transaction as the change, append-only trigger, `UPDATE`/`DELETE` revoked from the app role, chain verification endpoint | `app/services/audit.py` |

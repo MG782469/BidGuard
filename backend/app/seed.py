@@ -59,12 +59,21 @@ def seed() -> None:
         seed_history(db)
 
 
+# After the Round 2 deadline (17 Dec) and through the finale (19-20 Dec 2026), so judges can still place an official
+# bid. The demo stories are unchanged: Navachar's GST is cancelled before it (1 Dec), Vardhan's suspended after it
+# (10 Jan 2027).
+DEMO_DUE = date(2026, 12, 30)
+
+
 def _sync_demo_identifiers(db) -> None:
-    """Older demo databases carried GSTINs with invalid check digits; bring the demo organisations up to date."""
+    """Brings older demo databases up to date: GSTINs with valid check digits and the current demo due date."""
     for _name, pan, _cat, gstin, *_ in ORGS:
         org = db.execute(select(Organization).where(Organization.pan_hash == keyed_hash(pan))).scalar_one_or_none()
         if org is not None and org.gstin != gstin:
             org.gstin = gstin
+    demo = db.execute(select(Tender).where(Tender.gem_bid_number == "GEM/2026/B/1001")).scalar_one_or_none()
+    if demo is not None and demo.bid_end_date < DEMO_DUE:
+        demo.bid_end_date = DEMO_DUE
     db.commit()
 
 
@@ -80,7 +89,7 @@ def _seed_base(db) -> None:
         _user(db, email, person, Role.BIDDER, os.getenv("SEED_BIDDER_PASSWORD", "Bidder#BidGuard2026"), org.id)
 
     tender = Tender(gem_bid_number="GEM/2026/B/1001", title="Supply of 200 Laptops", category="IT Hardware",
-                    estimated_value=12_000_000, emd_amount=240_000, bid_end_date=date(2026, 12, 15),
+                    estimated_value=12_000_000, emd_amount=240_000, bid_end_date=DEMO_DUE,
                     freshness_days=7, status=TenderStatus.PUBLISHED, created_by=officer.id,
                     published_at=utcnow(), extraction_engine="heuristic")
     db.add(tender)

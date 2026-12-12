@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 from app.adapters import sources as src
 from app.api import dto
 from app.db import get_db
-from app.models import (AuditEvent, Bid, Credential, Notification, Organization, RequirementResult, Rule, Tender)
+from app.models import (AuditEvent, Bid, Credential, Document, Notification, Organization, RequirementResult, Rule,
+                        Tender)
 from app.security.deps import Caller, admin_only, any_user, bidder_only, officer_only
 from app.services import audit
 
@@ -115,7 +116,12 @@ def stats(_: Caller = Depends(officer_only), db: Session = Depends(get_db)) -> d
 def audit_log(entityType: str | None = None, entityId: str | None = None, page: int = 1,  # noqa: N803
               pageSize: int = 50, _: Caller = Depends(officer_only), db: Session = Depends(get_db)) -> dict:  # noqa: N803
     page, size = max(page, 1), min(max(pageSize, 1), 200)
-    q = select(AuditEvent)
+    # Bidder pre-flights are private: their events stay in the chain (verification covers them) but are not listed.
+    simulations = select(Bid.id).where(Bid.is_simulation.is_(True))
+    q = select(AuditEvent).where(
+        ~((AuditEvent.entity_type == "Bid") & AuditEvent.entity_id.in_(simulations)),
+        ~((AuditEvent.entity_type == "Document")
+          & AuditEvent.entity_id.in_(select(Document.id).where(Document.bid_id.in_(simulations)))))
     if entityType:
         q = q.where(AuditEvent.entity_type == entityType)
     if entityId:

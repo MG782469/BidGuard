@@ -163,7 +163,7 @@ States change only through the engine or through an officer override with a reas
 Registry records carry a status history. The engine reads the status on the tender's bid due date
 (`SourceFact.status_on`), not the current status. The two demo cases:
 
-| Bidder | GST history | Due date 15 Dec 2026 | Result |
+| Bidder | GST history | Due date 30 Dec 2026 | Result |
 |---|---|---|---|
 | Navachar | Active from 2020, Cancelled from 1 Dec 2026 | Cancelled | `NON_COMPLIANT`, although the number and name match |
 | Vardhan | Active from 2020, Suspended from 10 Jan 2027 | Active | `VERIFIED` |
@@ -270,7 +270,9 @@ record. `GET /api/audit/verify` recomputes the chain and reports the first broke
 - GST has a live provider adapter, tested against a fake provider; the public demo runs it on the mock because it
   has no provider key. MCA21, Udyam and EPFO are mocks with realistic histories; they need authorised APIs.
 - Offline extraction is heuristic. It misses phrasing like "supplying since 2019" (the benchmark counts these;
-  they land in `MANUAL_REVIEW`). The LLM path handles more phrasing but has not been benchmarked yet.
+  they land in `MANUAL_REVIEW`). On unseen document styles it gets 93.8% of verdicts right on text PDFs and
+  80.4% with scans and photos, with no wrong passes. The optional LLM path has not been benchmarked.
 - Signature detection checks for a signature field, not certificate validity.
-- The OCR path is covered by the Docker image but not by the benchmark machine.
+- OCR runs in the Docker image and in CI (the held-out job installs Tesseract); a laptop without Tesseract skips
+  scanned pages and says so.
 - PostgreSQL-specific behaviour (RLS, pgvector, append-only trigger) is tested in CI, not on SQLite.

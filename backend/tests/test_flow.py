@@ -44,7 +44,7 @@ def test_compliant_bidder_is_verified_with_tiers_and_exemption(client, officer, 
     assert set(s.values()) == {"VERIFIED"}, report["evaluations"]
     assert report["bid"]["suggestedDecision"] == "Compliant"
     gst = next(e for e in report["evaluations"] if e["ruleCode"] == "ELG-GST")
-    assert gst["tier"] == "T1" and gst["asOfDate"] == "2026-12-15"
+    assert gst["tier"] == "T1" and gst["asOfDate"] == "2026-12-30"
     emd = next(e for e in report["evaluations"] if e["ruleCode"] == "FIN-EMD")
     assert emd["exempted"] and "Udyam" in emd["explanation"]
     turnover = next(e for e in report["evaluations"] if e["ruleCode"] == "FIN-TURNOVER")
@@ -108,6 +108,10 @@ def test_bidder_preflight_gives_fix_list_and_is_hidden_from_officers(client, off
     fixes = {f["ruleCode"]: f for f in report["fixes"]}
     assert "FIN-TURNOVER" in fixes and fixes["FIN-TURNOVER"]["isMandatory"]
     assert client.get(f"/api/bids/{report['bid']['id']}", headers=officer).status_code == 404
+    # Nor in the audit log: the events stay in the hash chain but are not listed to staff.
+    listed = client.get("/api/audit", headers=officer, params={"pageSize": 200}).json()["items"]
+    assert not [e for e in listed if e["entityId"] == report["bid"]["id"]]
+    assert client.get("/api/audit/verify", headers=officer).json()["isIntact"]
 
 
 def test_copilot_answers_from_scoped_evidence(client, officer, shakti):

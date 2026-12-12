@@ -186,7 +186,7 @@ export function ReportView({ report, mode, onOverride, side }: {
                   </div>
                   {v.statusOnDate && v.asOfDate && (
                     <div className={cx("text-xs", v.statusOnDate === "Active" ? "text-pass" : "font-semibold text-fail")}>
-                      {v.statusOnDate} on {formatDate(v.asOfDate)}
+                      Status on {formatDate(v.asOfDate)}: {v.statusOnDate}
                     </div>
                   )}
                   {v.history.length > 1 && (
@@ -252,7 +252,7 @@ function EvidenceList({ items, onOpen }: { items: Evidence[]; onOpen: (e: Docume
         ) : item.kind === "registry" ? (
           <span key={i} className="inline-flex items-center gap-1.5 rounded-md bg-ink-50 px-2 py-1 text-xs text-ink-800">
             <Landmark className="size-3.5" aria-hidden /> {item.source}: {item.status}
-            {item.statusOnDate ? ` · ${item.statusOnDate} on ${formatDate(item.asOfDate)}` : ""}
+            {item.statusOnDate ? ` · status on ${formatDate(item.asOfDate)}: ${item.statusOnDate}` : ""}
           </span>
         ) : (
           <span key={i} className="inline-flex items-center gap-1.5 rounded-md bg-ink-50 px-2 py-1 text-xs text-ink-800">
