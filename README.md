@@ -236,6 +236,20 @@ words it came from, and a field counts only if all of those words were read with
 verifies (test `test_low_confidence_ocr_word_cannot_verify_a_requirement`). Because this rule was written after
 seeing v2's photo result, v2's scan and photo numbers are no longer untouched; its text-layout result above is.
 
+After the fix (CI run 10, commit `2908548`, Tesseract on, all 40 v2 packets):
+
+| v2 with OCR, after the fix | Verdict agreement | Unsafe | Field extraction |
+|---|---|---|---|
+| affidavit | 48/48 | 0 | 50/58 |
+| CA certificate | 48/48 | 0 | 57/57 |
+| numbered form | 39/48 | 0 | 43/53 |
+| scan | 31/48 | 0 | 40/56 |
+| photo | 27/48 | 0 | 24/49 |
+| **All** | **193/240 (80.4%)** | **0** | 214/273 (78.4%) |
+
+The rule cost some agreement on scans (38 to 31 of 48) in exchange for zero wrong passes: shaky reads now go to an
+officer. The first-run extractor on the same kind of input managed 126/240 on v1.
+
 **One real safety gap found and fixed.** Running the scanned layouts with no OCR available (the worst case: nothing
 on those pages can be read) produced one unsafe verdict. A scan carried another company's GSTIN, the engine could
 not read it, verified the bidder's own profile GSTIN against the registry and passed the GST requirement. We added
